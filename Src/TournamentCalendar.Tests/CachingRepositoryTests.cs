@@ -11,7 +11,7 @@ using TournamentCalendar.Domain.Repositories;
 namespace TournamentCalendar.Tests;
 
 /// <summary>
-/// Tests the calendar cache at the decorator level, as resolved from the application's DI container.
+/// Tests the calendar and countries caches at the decorator level, as resolved from the application's DI container.
 /// Test rows have GUIDs prefixed "ct-" and dates in 2099. Each row is deleted in <see cref="TearDown"/>.
 /// </summary>
 [TestFixture]
@@ -41,7 +41,11 @@ public class CachingRepositoryTests
     {
         await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
         await CalendarCachePurge.PurgeAsync(_factory.Services);
+        await PurgeCountriesCacheAsync();
     }
+
+    private async Task PurgeCountriesCacheAsync() =>
+        await _factory.Services.GetRequiredService<HybridCache>().RemoveByTagAsync(CachingCountriesRepository.CacheTag);
 
     private static Tournament NewActiveTournament() => new()
     {
@@ -103,6 +107,59 @@ public class CachingRepositoryTests
 
         await decorator.GetActiveTournaments(CancellationToken.None);
         Assert.That(inner.ActiveTournamentReads, Is.EqualTo(2), "A failed save should still purge the cache");
+    }
+
+    [Test]
+    public async Task CountriesCache_ManyDistinctIdSets_LoadsAllCountriesOnce()
+    {
+        await PurgeCountriesCacheAsync();
+        var inner = new CountingCountriesRepository();
+        var decorator = new CachingCountriesRepository(inner, _factory.Services.GetRequiredService<HybridCache>());
+
+        for (var i = 0; i < 100; i++)
+        {
+            await decorator.GetCountriesList(["AD", $"X{i}"], CancellationToken.None);
+        }
+
+        Assert.That(inner.AllCountriesReads, Is.EqualTo(1), "Distinct ID sets should share one cached entry");
+    }
+
+    [Test]
+    public async Task CountriesCache_FiltersRequestedIds_IgnoringUnknownAndDuplicates()
+    {
+        await PurgeCountriesCacheAsync();
+        var decorator = new CachingCountriesRepository(new CountingCountriesRepository(), _factory.Services.GetRequiredService<HybridCache>());
+
+        var countries = await decorator.GetCountriesList(["AE", "AE", "XX", "AD"], CancellationToken.None);
+
+        Assert.That(countries.Select(c => c.Id), Is.EquivalentTo(new[] { "AD", "AE" }));
+        Assert.That(await decorator.GetCountriesList(["ad"], CancellationToken.None), Is.Empty, "IDs are matched case-sensitively, as before");
+    }
+
+    [Test]
+    public async Task CountriesCache_GetAllCountries_ReturnsEveryCountry()
+    {
+        await PurgeCountriesCacheAsync();
+        var decorator = new CachingCountriesRepository(new CountingCountriesRepository(), _factory.Services.GetRequiredService<HybridCache>());
+
+        var countries = await decorator.GetAllCountries(CancellationToken.None);
+
+        Assert.That(countries.Select(c => c.Id), Is.EquivalentTo(new[] { "AD", "AE", "AF" }));
+    }
+
+    private sealed class CountingCountriesRepository : ICountriesRepository
+    {
+        private static readonly string[] Ids = ["AD", "AE", "AF"];
+
+        public int AllCountriesReads { get; private set; }
+
+        public Task<IReadOnlyList<Country>> GetCountriesList(IReadOnlyCollection<string> forIds, CancellationToken cancellationToken) => throw new NotSupportedException("The cache should filter the full list");
+
+        public Task<IReadOnlyList<Country>> GetAllCountries(CancellationToken cancellationToken)
+        {
+            AllCountriesReads++;
+            return Task.FromResult<IReadOnlyList<Country>>(Ids.Select(id => new Country { Id = id, Iso3 = id, Name = id, NameEn = id }).ToList());
+        }
     }
 
     private sealed class SaveThrowingCalendarRepository : ICalendarRepository

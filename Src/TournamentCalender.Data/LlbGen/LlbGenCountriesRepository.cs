@@ -26,14 +26,24 @@ public class LlbGenCountriesRepository : ICountriesRepository
         var entities = new EntityCollection<CountryEntity>();
         await _repository.GetCountriesList(entities, forIds.ToArray(), cancellationToken);
 
-        return entities.Select(e => new Country
-        {
-            Id = e.Id,
-            Iso3 = e.Iso3,
-            Name = e.Name,
-            NameEn = e.NameEn,
-            CreatedOn = e.CreatedOn,
-            ModifiedOn = e.ModifiedOn
-        }).ToList();
+        return ToDomain(entities);
     }
+
+    public async Task<IReadOnlyList<Country>> GetAllCountries(CancellationToken cancellationToken)
+    {
+        var entities = new EntityCollection<CountryEntity>();
+        await _repository.GetAllCountries(entities, cancellationToken);
+
+        return ToDomain(entities);
+    }
+
+    private static List<Country> ToDomain(EntityCollection<CountryEntity> entities) => entities.Select(e => new Country
+    {
+        Id = e.Id,
+        Iso3 = e.Iso3,
+        Name = e.Name,
+        NameEn = e.NameEn,
+        CreatedOn = e.CreatedOn,
+        ModifiedOn = e.ModifiedOn
+    }).ToList();
 }

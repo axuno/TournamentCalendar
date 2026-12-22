@@ -102,6 +102,16 @@ public class CountriesParityTests
     }
 
     [Test]
+    public async Task GetAllCountries_MatchesLlbGen()
+    {
+        var llbGen = await _llbGen.GetAllCountries(CancellationToken.None);
+        var ef = await _ef.GetAllCountries(CancellationToken.None);
+
+        Assert.That(ef, Is.Not.Empty);
+        Assert.That(ef.Select(ToValues), Is.EquivalentTo(llbGen.Select(ToValues)));
+    }
+
+    [Test]
     public void GetCountriesList_WithCancelledToken_BothThrowOperationCanceledException()
     {
         using var cts = new CancellationTokenSource();

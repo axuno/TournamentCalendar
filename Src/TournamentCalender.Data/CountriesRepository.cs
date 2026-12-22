@@ -24,4 +24,15 @@ public class CountriesRepository : GenericRepository
         countries.Clear();
         countries.AddRange(allCountries.Where(ac => forIds.Contains(ac.Id)));
     }
+
+    public virtual async Task GetAllCountries(EntityCollection<CountryEntity> countries, CancellationToken cancellationToken)
+    {
+        using var da = _dbContext.GetNewAdapter();
+        var metaData = new LinqMetaData(da);
+        var allCountries = await (from ce in metaData.Country select ce)
+            .ExecuteAsync<EntityCollection<CountryEntity>>(cancellationToken);
+
+        countries.Clear();
+        countries.AddRange(allCountries);
+    }
 }

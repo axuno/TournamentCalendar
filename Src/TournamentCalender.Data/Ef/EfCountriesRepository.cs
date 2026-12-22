@@ -40,4 +40,11 @@ public class EfCountriesRepository : ICountriesRepository
 
         return candidates.Where(c => requestedSet.Contains(c.Id)).ToList();
     }
+
+    public async Task<IReadOnlyList<Country>> GetAllCountries(CancellationToken cancellationToken)
+    {
+        return await _dbContext.Countries
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+    }
 }

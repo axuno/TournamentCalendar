@@ -9,4 +9,9 @@ public interface ICountriesRepository
     /// The order of the result is not defined.
     /// </summary>
     Task<IReadOnlyList<Country>> GetCountriesList(IReadOnlyCollection<string> forIds, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Gets all countries. Caching uses this to hold one entry instead of one per set of requested IDs.
+    /// </summary>
+    Task<IReadOnlyList<Country>> GetAllCountries(CancellationToken cancellationToken);
 }

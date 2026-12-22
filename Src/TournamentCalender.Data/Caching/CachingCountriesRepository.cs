@@ -10,7 +10,8 @@ using TournamentCalendar.Domain.Repositories;
 namespace TournamentCalendar.Data.Caching;
 
 /// <summary>
-/// Caches the countries of an <see cref="ICountriesRepository"/> per set of requested IDs.
+/// Caches all countries of an <see cref="ICountriesRepository"/> under one key. Requested IDs are filtered in memory,
+/// so the number of cache entries does not depend on the IDs that callers request.
 /// Cached objects are copied on read, so changing a returned object never changes a cached result.
 /// </summary>
 public sealed class CachingCountriesRepository : ICountriesRepository
@@ -20,7 +21,7 @@ public sealed class CachingCountriesRepository : ICountriesRepository
     /// </summary>
     public const string CacheTag = "Countries";
 
-    private const string KeyPrefix = "countries:";
+    private const string AllCountriesKey = "countries:all";
 
     private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(1);
     private static readonly HybridCacheEntryOptions CacheOptions = new() { Expiration = CacheDuration, LocalCacheExpiration = CacheDuration };
@@ -37,21 +38,24 @@ public sealed class CachingCountriesRepository : ICountriesRepository
 
     public async Task<IReadOnlyList<Country>> GetCountriesList(IReadOnlyCollection<string> forIds, CancellationToken cancellationToken)
     {
-        var countries = await _cache.GetOrCreateAsync<List<Country>>(
-            CreateKey(forIds),
-            async token => (await _inner.GetCountriesList(forIds, token)).ToList(),
+        var requestedIds = new HashSet<string>(forIds, StringComparer.Ordinal);
+        var allCountries = await LoadAllCountries(cancellationToken);
+        return allCountries.Where(c => requestedIds.Contains(c.Id)).Select(CloneCountry).ToList();
+    }
+
+    public async Task<IReadOnlyList<Country>> GetAllCountries(CancellationToken cancellationToken)
+    {
+        var allCountries = await LoadAllCountries(cancellationToken);
+        return allCountries.Select(CloneCountry).ToList();
+    }
+
+    private ValueTask<List<Country>> LoadAllCountries(CancellationToken cancellationToken) =>
+        _cache.GetOrCreateAsync<List<Country>>(
+            AllCountriesKey,
+            async token => (await _inner.GetAllCountries(token)).ToList(),
             CacheOptions,
             Tags,
             cancellationToken);
-        return countries.Select(CloneCountry).ToList();
-    }
-
-    // The length prefix keeps different ID sets from producing the same key, even if an ID contains separators.
-    private static string CreateKey(IReadOnlyCollection<string> forIds)
-    {
-        var ids = forIds.Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal);
-        return KeyPrefix + string.Concat(ids.Select(id => $"{id.Length}:{id};"));
-    }
 
     private static Country CloneCountry(Country source) => new()
     {
@@ -63,3 +67,4 @@ public sealed class CachingCountriesRepository : ICountriesRepository
         ModifiedOn = source.ModifiedOn,
     };
 }
+
