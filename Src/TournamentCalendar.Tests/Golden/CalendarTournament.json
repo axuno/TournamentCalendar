@@ -1,0 +1,15 @@
+{
+  "Guid": "ct-golden-calendar",
+  "TournamentName": "Golden Fixture Cup",
+  "DateFrom": "2099-05-01T00:00:00",
+  "DateTo": "2099-05-02T00:00:00",
+  "ClosingDate": "2099-04-20T00:00:00",
+  "CountryId": "AD",
+  "PostalCode": "ctgolden",
+  "NumOfTeams": 8,
+  "NumPlayersMale": 6,
+  "NumPlayersFemale": 6,
+  "EntryFee": 10.00,
+  "Bond": 5.00,
+  "ApprovedOn": "2099-04-01T12:00:00"
+}

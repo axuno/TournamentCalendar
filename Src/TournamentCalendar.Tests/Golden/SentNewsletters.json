@@ -1,0 +1,26 @@
+[
+  {
+    "StartedOn": "2099-01-04T10:00:00",
+    "CompletedOn": "2099-01-04T10:30:00",
+    "NumOfTournaments": 4,
+    "NumOfRecipients": 40
+  },
+  {
+    "StartedOn": "2099-01-03T10:00:00",
+    "CompletedOn": "2099-01-03T10:30:00",
+    "NumOfTournaments": 3,
+    "NumOfRecipients": 30
+  },
+  {
+    "StartedOn": "2099-01-02T10:00:00",
+    "CompletedOn": "2099-01-02T10:30:00",
+    "NumOfTournaments": 2,
+    "NumOfRecipients": 20
+  },
+  {
+    "StartedOn": "2099-01-01T10:00:00",
+    "CompletedOn": "2099-01-01T10:30:00",
+    "NumOfTournaments": 1,
+    "NumOfRecipients": 10
+  }
+]
