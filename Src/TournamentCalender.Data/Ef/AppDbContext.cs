@@ -1,0 +1,22 @@
+using Microsoft.EntityFrameworkCore;
+using TournamentCalendar.Domain.Models;
+
+namespace TournamentCalendar.Data.Ef;
+
+/// <summary>
+/// The EF Core context for the aggregates that have been migrated from LLBLGen Pro.
+/// The schema is owned by the existing DDL, so the context never creates or migrates the database.
+/// </summary>
+public class AppDbContext : Microsoft.EntityFrameworkCore.DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<Country> Countries => Set<Country>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+}

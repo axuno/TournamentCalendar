@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.AspNetCore.Rewrite;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SD.LLBLGen.Pro.ORMSupportClasses;
+using TournamentCalendar.Data.Ef;
 using TournamentCalendar.Middleware;
 using TournamentCalendar.Services;
 
@@ -133,6 +134,7 @@ public static class WebAppStartup
         ConfigureLlblgenPro(dbContext, context.HostingEnvironment);
         
         services.TryAddSingleton<Data.IDbContext>(dbContext);
+        services.AddAppDbContext(dbContext.ConnectionString);
         services.AddPersistence();
         services.AddScoped<Data.IAppDb, Data.AppDb>();
         services.AddScoped<UserLocationService>();

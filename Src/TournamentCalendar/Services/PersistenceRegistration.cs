@@ -2,6 +2,7 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
 using TournamentCalendar.Data;
 using TournamentCalendar.Data.Caching;
+using TournamentCalendar.Data.Ef;
 using TournamentCalendar.Data.LlbGen;
 using TournamentCalendar.Domain.Repositories;
 
@@ -38,6 +39,8 @@ public static class PersistenceRegistration
             {
                 PersistenceProvider.LlbGen => new CachingCountriesRepository(
                     new LlbGenCountriesRepository(dbContext), sp.GetRequiredService<HybridCache>()),
+                PersistenceProvider.Ef => new CachingCountriesRepository(
+                    new EfCountriesRepository(sp.GetRequiredService<AppDbContext>()), sp.GetRequiredService<HybridCache>()),
                 var provider => throw Unsupported(nameof(ICountriesRepository), provider)
             };
         });

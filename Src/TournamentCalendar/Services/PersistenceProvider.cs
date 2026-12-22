@@ -8,5 +8,10 @@ public enum PersistenceProvider
     /// <summary>
     /// The existing LLBLGen Pro implementation.
     /// </summary>
-    LlbGen
+    LlbGen,
+
+    /// <summary>
+    /// The EF Core implementation.
+    /// </summary>
+    Ef
 }
