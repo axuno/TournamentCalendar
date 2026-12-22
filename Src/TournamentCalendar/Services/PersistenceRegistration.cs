@@ -63,6 +63,7 @@ public static class PersistenceRegistration
             return Select(sp, o => o.SentNewsletter) switch
             {
                 PersistenceProvider.LlbGen => new LlbGenSentNewsletterRepository(dbContext),
+                PersistenceProvider.Ef => new EfSentNewsletterRepository(sp.GetRequiredService<AppDbContext>()),
                 var provider => throw Unsupported(nameof(ISentNewsletterRepository), provider)
             };
         });

@@ -10,6 +10,11 @@ public interface ISentNewsletterRepository
     Task<IReadOnlyList<SentNewsletter>> GetLastNewsletters(CancellationToken cancellationToken);
 
     /// <summary>
+    /// Gets the latest <see cref="SentNewsletter.StartedOn"/>, or <see cref="DateTime.MinValue"/> if there are no newsletters.
+    /// </summary>
+    Task<DateTime> GetLastSendDate(CancellationToken cancellationToken);
+
+    /// <summary>
     /// Inserts a new record. The database generates the <see cref="SentNewsletter.Id"/>,
     /// which is not written back to <paramref name="newsletter"/>.
     /// </summary>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -33,6 +34,13 @@ public class LlbGenSentNewsletterRepository : ISentNewsletterRepository
             StartedOn = e.StartedOn,
             CompletedOn = e.CompletedOn
         }).ToList();
+    }
+
+    public async Task<DateTime> GetLastSendDate(CancellationToken cancellationToken)
+    {
+        // The legacy method takes no token, so the check happens before the query
+        cancellationToken.ThrowIfCancellationRequested();
+        return (await _repository.GetLastSendDate()) ?? DateTime.MinValue;
     }
 
     public Task<bool> Add(SentNewsletter newsletter, CancellationToken cancellationToken)

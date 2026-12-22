@@ -30,7 +30,8 @@ public class NewsletterModel
             Newsletters = await _appDb.SentNewsletterRepository.GetLastNewsletters(cancellationToken);
         }
             
-        LastSendDate = Newsletters.Last().StartedOn;
+        // Newsletters are ordered newest first
+        LastSendDate = Newsletters.First().StartedOn;
         await LoadCalendarEntitiesSinceLastSend(cancellationToken);
         return this;
     }

@@ -22,6 +22,8 @@ public class AppDbContext : Microsoft.EntityFrameworkCore.DbContext
 
     public DbSet<PlayingAbility> PlayingAbilities => Set<PlayingAbility>();
 
+    public DbSet<SentNewsletter> SentNewsletters => Set<SentNewsletter>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

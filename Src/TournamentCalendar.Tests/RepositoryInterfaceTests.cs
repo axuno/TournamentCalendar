@@ -454,6 +454,36 @@ public class RepositoryInterfaceTests
         }
     }
 
+    [Test]
+    public async Task NewsletterModel_WithSeveralRecords_UsesNewestAsLastSendDate()
+    {
+        var existing = await _appDb.SentNewsletterRepository.GetLastNewsletters(CancellationToken.None);
+        Assume.That(existing, Is.Empty, "Requires an empty SentNewsletters table");
+
+        try
+        {
+            foreach (var day in new[] { 1, 2 })
+            {
+                await _appDb.SentNewsletterRepository.Add(new SentNewsletter
+                {
+                    StartedOn = new DateTime(2099, 1, day, 10, 0, 0),
+                    CompletedOn = new DateTime(2099, 1, day, 10, 5, 0),
+                    NumOfTournaments = 0,
+                    NumOfRecipients = 0
+                }, CancellationToken.None);
+            }
+
+            var model = await new NewsletterModel(_appDb, new UserLocation(null, null)).InitializeAndLoad(CancellationToken.None);
+
+            Assert.That(model.LastSendDate, Is.EqualTo(new DateTime(2099, 1, 2, 10, 0, 0)));
+        }
+        finally
+        {
+            // The table was empty before, so every row was created by this test
+            await DeleteNewsletters(_ => true);
+        }
+    }
+
     private async Task DeleteNewsletters(Func<SentNewsletterEntity, bool> filter)
     {
         var repository = new SentNewsletterRepository(_appDb.DbContext);
