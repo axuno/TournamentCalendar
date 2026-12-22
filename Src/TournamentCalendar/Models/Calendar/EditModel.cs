@@ -635,21 +635,22 @@ public class EditModel : Tournament, IValidatableObject
 
 	
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
-public sealed class ValidateDateAttribute : RangeAttribute
+public sealed class ValidateDateAttribute : ValidationAttribute
 {
     public ValidateDateAttribute()
-        : base(typeof(DateTime), DateTime.Now.Date.AddDays(2).ToShortDateString(), DateTime.Now.Date.AddYears(1).ToShortDateString())
     {
         ErrorMessage = "'{0}' muss mind. 2 Tage, max. 1 Jahr in der Zukunft liegen";
     }
 
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
-        // Reported by the ValidateDateFormatAttribute, because MVC uses the same message for all errors of a RangeAttribute
-        if (value is string text && !DateTime.TryParse(text, out _))
+        // Unparseable input is reported by ValidateDateFormatAttribute
+        if (value is not string text || !DateTime.TryParse(text, out var date))
             return null;
 
-        return base.IsValid(value, validationContext);
+        // Computed on each call: attribute instances are cached for the life of the process
+        var inRange = date >= DateTime.Now.Date.AddDays(2) && date <= DateTime.Now.Date.AddYears(1);
+        return inRange ? null : new ValidationResult(FormatErrorMessage(validationContext.DisplayName));
     }
 }
 
