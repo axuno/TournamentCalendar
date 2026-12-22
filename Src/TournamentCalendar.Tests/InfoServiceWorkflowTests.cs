@@ -331,8 +331,8 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
         var row = Fetch(existing.Email)!;
         Assert.That(row.Fields[field].CurrentValue, Is.EqualTo(value.Trim()));
         Assert.That(Proxy.RequestedHosts, Is.EqualTo(isGeocoded ? new[] { "maps.googleapis.com" } : Array.Empty<string>()));
-        // Coordinates are kept, if geocoding fails
-        Assert.That((row.Latitude, row.Longitude), Is.EqualTo((48.1, 11.5)));
+        // Coordinates of a changed address are cleared, if geocoding fails
+        Assert.That((row.Latitude, row.Longitude), Is.EqualTo(isGeocoded ? ((double?) null, (double?) null) : (48.1, 11.5)));
     }
 
     [TestCase(true)]
