@@ -318,7 +318,7 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
     [TestCase("ZipCode", "80333", true)]
     [TestCase("City", "Wien", true)]
     [TestCase("Street", "", true)]
-    [TestCase("CountryId", "DE", false)]
+    [TestCase("CountryId", "DE", true)]
     [TestCase("City", " München ", true)]
     public async Task Change_AddressField_DecidesAboutGeocoding(string field, string value, bool isGeocoded)
     {

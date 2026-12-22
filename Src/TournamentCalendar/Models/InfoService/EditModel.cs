@@ -84,7 +84,7 @@ public class EditModel : IValidatableObject
             return true;
         }
 
-        if (IsNew || Street != _registration.Street || ZipCode != _registration.ZipCode || City != _registration.City)
+        if (IsNew || CountryId != _registration.CountryId || Street != _registration.Street || ZipCode != _registration.ZipCode || City != _registration.City)
         {
             // The stored coordinates belong to the old address. They stay cleared, if the lookup fails.
             _registration.Latitude = _registration.Longitude = null;
