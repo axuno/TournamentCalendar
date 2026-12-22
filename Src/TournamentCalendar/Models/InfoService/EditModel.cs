@@ -1,13 +1,13 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Axuno.Tools.GeoSpatial;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Primitives;
 using TournamentCalendar.Resources;
 using TournamentCalendar.Data;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Library;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Models.InfoService;
 
@@ -16,23 +16,21 @@ public enum EditMode
     New, Change
 }
 
-[ModelMetadataType(typeof (InfoServiceMetadata))]
-public class EditModel : InfoServiceEntity, IValidatableObject
+[Bind("Gender, FirstName, LastName, CountryId, ZipCode, City, Street, " +
+      "Email, Guid, IsAddressEntered, Captcha"
+)]
+public class EditModel : IValidatableObject
 {
+    private const string TooLongMessage = "'{0}' darf höchstens {1} Zeichen lang sein";
+    private const int MinDistance = 50;
+    private const int MaxDistance = 6300;
+
     private bool _isAddressEntered = true;
     private ILogger<EditModel>? _logger;
     private IAppDb? _appDb;
+    // The registration as stored in the database, or a new one
+    private InfoServiceRegistration _registration = new();
     internal readonly string[] CountryIds = ["DE", "AT", "CH", "LI", "IT", "NL", "BE", "LU", "FR", "PL", "DK", "CZ", "SK"];
-
-    public EditModel()
-    {
-        base.Guid = string.Empty;
-        // someone who saves changed data is considered as subscriber
-        base.Gender = "";
-        base.CountryId = "";
-        base.IsNew = true;
-        IsAddressEntered = true;
-    }
 
     public EditModel SetAppDb(IAppDb appDb)
     {
@@ -56,7 +54,20 @@ public class EditModel : InfoServiceEntity, IValidatableObject
 
     private bool LoadData(string guid)
     {
-        return _appDb!.InfoServiceRepository.GetRegistrationByGuid(this, guid);
+        var registration = _appDb!.InfoServiceRepository.GetRegistrationByGuid(guid);
+        if (registration == null) return false;
+
+        _registration = registration;
+        Guid = registration.Guid;
+        Email = registration.Email;
+        Gender = registration.Gender;
+        FirstName = registration.FirstName;
+        LastName = registration.LastName;
+        CountryId = registration.CountryId;
+        ZipCode = registration.ZipCode;
+        City = registration.City;
+        Street = registration.Street;
+        return true;
     }
 
     public bool TryFetchEntity()
@@ -66,15 +77,21 @@ public class EditModel : InfoServiceEntity, IValidatableObject
 
     public async Task<bool> TryGetLongitudeLatitude(GoogleConfiguration googleConfig)
     {
-        if (Fields[InfoServiceFields.Street.FieldIndex].IsChanged || Fields[InfoServiceFields.ZipCode.FieldIndex].IsChanged ||
-            Fields[InfoServiceFields.City.FieldIndex].IsChanged)
+        // Without zip code and city there is nothing to look up, and no location to keep
+        if (string.IsNullOrWhiteSpace(ZipCode) && string.IsNullOrWhiteSpace(City))
+        {
+            _registration.Latitude = _registration.Longitude = null;
+            return true;
+        }
+
+        if (IsNew || Street != _registration.Street || ZipCode != _registration.ZipCode || City != _registration.City)
         {
             try
             {
                 // try to get longitude and latitude by Google Maps API
                 var completeAddress = string.Join(", ", ZipCode, City, Street);
 
-                var location = await GoogleGeo.GetLocation(CountryId, completeAddress, googleConfig.ServiceApiKey, TimeSpan.FromSeconds(15));
+                var location = await GoogleGeo.GetLocation(CountryId ?? string.Empty, completeAddress, googleConfig.ServiceApiKey, TimeSpan.FromSeconds(15));
                 if (location.GeoLocation.Latitude != null && location.GeoLocation.Latitude.Degrees > 1 && location.GeoLocation.Longitude?.Degrees > 1)
                 {
                     if (location.GeoLocation.LocationType != GoogleGeo.LocationType.RoofTop)
@@ -84,8 +101,8 @@ public class EditModel : InfoServiceEntity, IValidatableObject
                             location.GeoLocation.LocationType, CountryId, ZipCode, City, Street, location.StatusText);
                     }
 
-                    Longitude = location.GeoLocation.Longitude.TotalDegrees;
-                    Latitude = location.GeoLocation.Latitude.TotalDegrees;
+                    _registration.Longitude = location.GeoLocation.Longitude.TotalDegrees;
+                    _registration.Latitude = location.GeoLocation.Latitude.TotalDegrees;
                 }
                 else
                 {
@@ -121,7 +138,51 @@ public class EditModel : InfoServiceEntity, IValidatableObject
     public EditMode EditMode
     { get; set; }
 
+    public bool IsNew => _registration.Id == 0;
+    public double? Latitude => _registration.Latitude;
+    public double? Longitude => _registration.Longitude;
+    public DateTime ModifiedOn => _registration.ModifiedOn;
+    public DateTime? ConfirmedOn => _registration.ConfirmedOn;
+
+    [MaxLength(InfoServiceRegistration.GuidMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string Guid { get; set; } = string.Empty;
+
+    [DataType(DataType.EmailAddress)]
+    [RegularExpression(
+        @"^(?("")("".+?""@)|(([0-9a-zA-Z]((\.(?!\.))|[-!#\$%&'\*\+/=\?\^`\{\}\|~\w])*)(?<=[0-9a-zA-Z])@))(?(\[)(\[(\d{1,3}\.){3}\d{1,3}\])|(([0-9a-zA-Z][-\w]*[0-9a-zA-Z]\.)+[a-zA-Z]{2,6}))$"
+        , ErrorMessage = "E-Mail hat ungültiges Format")]
+    [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+    [MaxLength(InfoServiceRegistration.EmailMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "E-Mail")]
+    public string Email { get; set; } = string.Empty;
+
+    [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+    [MaxLength(InfoServiceRegistration.GenderMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "Anrede")]
+    public string Gender { get; set; } = string.Empty;
+
+    [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+    [MaxLength(InfoServiceRegistration.FirstNameMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "Vorname")]
+    public string FirstName { get; set; } = string.Empty;
+
+    [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+    [MaxLength(InfoServiceRegistration.LastNameMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "Familienname")]
+    public string LastName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Must be declared before the address properties, because model binding follows the order of declaration,
+    /// and posted address values have priority over the values cleared here.
+    /// </summary>
 #pragma warning disable S6964
+    [ValidateAddressFields("CountryId, ZipCode, City")]
+    [Display(Name = "Entfernungsberechnung zum Veranstaltungsort aktivieren")]
     public bool IsAddressEntered
     {
         get { return _isAddressEntered; }
@@ -130,21 +191,43 @@ public class EditModel : InfoServiceEntity, IValidatableObject
             _isAddressEntered = value;
             if (!_isAddressEntered)
             {
-                base.CountryId = base.ZipCode = base.City = base.Street = string.Empty;
-                base.MaxDistance = 0;
+                CountryId = null;
+                ZipCode = City = Street = string.Empty;
             }
         }
     }
 #pragma warning restore S6964
 
-    public InfoServiceEntity? ExistingEntryWithSameEmail { get; private set; }
+    [MaxLength(InfoServiceRegistration.CountryIdMaxLength, ErrorMessage = TooLongMessage)]
+    [Display(Name = "Land")]
+    public string? CountryId { get; set; }
 
+    [MaxLength(InfoServiceRegistration.ZipCodeMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "Postleitzahl")]
+    public string ZipCode { get; set; } = string.Empty;
+
+    [MaxLength(InfoServiceRegistration.CityMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "Ort")]
+    public string City { get; set; } = string.Empty;
+
+    [MaxLength(InfoServiceRegistration.StreetMaxLength, ErrorMessage = TooLongMessage)]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    [Display(Name = "Straße")]
+    public string Street { get; set; } = string.Empty;
+
+    [ValidateNever]
+    public InfoServiceRegistration? ExistingEntryWithSameEmail { get; private set; }
+
+    [Display(Name = "Ergebnis der Rechenaufgabe im Bild")]
+    [ValidationAttributes.ValidateCaptchaText]
+    [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
     public string Captcha { get; set; } = string.Empty;
 
     public async Task<IEnumerable<SelectListItem>> GetCountriesList()
     {
-        var countries = new EntityCollection<CountryEntity>();
-        await _appDb!.CountriesRepository.GetCountriesList(countries, CountryIds, CancellationToken.None);
+        var countries = await _appDb!.CountriesRepository.GetCountriesList(CountryIds, CancellationToken.None);
 
         // add to countries list in the sequence of countryIds array
         return CountryIds.Select(id => countries.First(c => c.Id == id)).Select(
@@ -161,76 +244,85 @@ public class EditModel : InfoServiceEntity, IValidatableObject
          * redisplay erroneous data that was entered by the user, and a matching error message if needed.
          * BUT this way normalized values could not be shown to the user.
         */
-		    
+
+        // The form also displays stored values which are not posted (e.g. whether the registration is confirmed)
+        if (EditMode == EditMode.Change && IsNew)
+            _registration = _appDb!.InfoServiceRepository.GetRegistrationByGuid(Guid) ?? _registration;
+
         Normalize();
-        for (var i = 0; i < Fields.Count; i++)
+        var values = new Dictionary<string, string?>
         {
-            var fieldName = Fields[i].Name;
-            if (Fields[i].DataType != typeof(string) || Fields[i].CurrentValue == null) continue;
-			    
+            [nameof(Guid)] = Guid,
+            [nameof(Email)] = Email,
+            [nameof(Gender)] = Gender,
+            [nameof(FirstName)] = FirstName,
+            [nameof(LastName)] = LastName,
+            [nameof(CountryId)] = CountryId,
+            [nameof(ZipCode)] = ZipCode,
+            [nameof(City)] = City,
+            [nameof(Street)] = Street
+        };
+
+        foreach (var (fieldName, value) in values)
+        {
             // if the field names exists and there was no error, 
             // for this field, then set the value from the Model to ModelState
-            if (modelState[fieldName]?.Errors.Count == 0 && modelState[fieldName]?.RawValue != null)
-                modelState.SetModelValue(fieldName, new ValueProviderResult(new StringValues(Fields[i].CurrentValue as string), CultureInfo.InvariantCulture));
+            if (value != null && modelState[fieldName]?.Errors.Count == 0 && modelState[fieldName]?.RawValue != null)
+                modelState.SetModelValue(fieldName, new ValueProviderResult(new StringValues(value), CultureInfo.InvariantCulture));
         }
     }
 
     public void Normalize()
     {
-        // Trim and strip html tags if not allowed for all string fields
-        for (var i=0; i < Fields.Count; i++)
-        {
-            if (Fields[i].DataType != typeof(string) || Fields[i].CurrentValue == null) continue;
+        Guid = StripTagsAndTrim(Guid);
+        Email = StripTagsAndTrim(Email);
+        Gender = StripTagsAndTrim(Gender);
+        FirstName = StripTagsAndTrim(FirstName);
+        LastName = StripTagsAndTrim(LastName);
+        // CountryId may be NULL, but not "" because of foreign key
+        CountryId = string.IsNullOrWhiteSpace(CountryId) ? null : StripTagsAndTrim(CountryId);
+        ZipCode = StripTagsAndTrim(ZipCode);
+        City = StripTagsAndTrim(City);
+        Street = StripTagsAndTrim(Street);
 
-            Fields[i].CurrentValue = Axuno.Tools.String.StringHelper.StripTags(Fields[i].CurrentValue as string ?? string.Empty).Trim();
-        }
-
-        if (MaxDistance.HasValue)
-        {
-            if (MaxDistance < 50) MaxDistance = 50;
-            if (MaxDistance > 6300) MaxDistance = 6300;
-        }
-        else
-        {
-            MaxDistance = 6300;
-        }
-
-        // if the email address is changed, it must be re-confirmed
-        if (Fields[CalendarFields.Email.FieldIndex].IsChanged)
-            ConfirmedOn = null;
-
-        // editing before confirming is implicit confirmation
-        if (EditMode == EditMode.Change && !ConfirmedOn.HasValue)
-            ConfirmedOn = DateTime.Now;
+        _registration.MaxDistance = IsAddressEntered
+            ? Math.Clamp(_registration.MaxDistance ?? MaxDistance, MinDistance, MaxDistance)
+            : MinDistance;
     }
 
-    public async Task <Models.Shared.ConfirmModel<InfoServiceEntity>> Save(CancellationToken cancellationToken)
+    private static string StripTagsAndTrim(string value) => Axuno.Tools.String.StringHelper.StripTags(value).Trim();
+
+    public async Task<Models.Shared.ConfirmModel<InfoServiceRegistration>> Save(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(Guid) || IsNew)
+        _registration.ModifiedOn = DateTime.Now;
+
+        if (IsNew)
         {
-            IsNew = true;
             Guid = System.Guid.NewGuid().ToString("N");
-            SubscribedOn = ModifiedOn = DateTime.Now;
-            ConfirmedOn = null;
-        }
-        else
-        {
-            IsNew = false;
-            ConfirmedOn ??= DateTime.Now;
-            ModifiedOn = DateTime.Now;
+            _registration.SubscribedOn = _registration.ModifiedOn;
         }
 
-        var confirmModel = new Models.Shared.ConfirmModel<InfoServiceEntity> { SaveSuccessful = false };
+        // A new or changed email address must be confirmed with the link in the email.
+        // Saving the form is no confirmation, because it does not prove access to the mailbox.
+        if (IsNew || !string.Equals(_registration.Email, Email, StringComparison.OrdinalIgnoreCase))
+            _registration.ConfirmedOn = null;
+
+        _registration.Guid = Guid;
+        _registration.Email = Email;
+        _registration.Gender = Gender;
+        _registration.FirstName = FirstName;
+        _registration.LastName = LastName;
+        _registration.CountryId = CountryId;
+        _registration.ZipCode = ZipCode;
+        _registration.City = City;
+        _registration.Street = Street;
+
+        var confirmModel = new Models.Shared.ConfirmModel<InfoServiceRegistration> { SaveSuccessful = false };
 
         try
         {
-            // Id will be zero if Guid does not exist
-            Id = _appDb!.InfoServiceRepository.GetIdForGuid(Guid);
-            // CountryId may be NULL, but not "" because of foreign key
-            if (string.IsNullOrWhiteSpace(CountryId)) CountryId = null;
-
-            confirmModel.SaveSuccessful = await _appDb!.GenericRepository.Save(this, true, cancellationToken);
-            confirmModel.Entity = this;
+            confirmModel.SaveSuccessful = await _appDb!.InfoServiceRepository.Save(_registration, cancellationToken);
+            confirmModel.Entity = _registration;
         }
         catch (Exception ex)
         {
@@ -238,54 +330,6 @@ public class EditModel : InfoServiceEntity, IValidatableObject
         }
 
         return confirmModel;
-    }
-
-    [Bind("Gender, FirstName, LastName, CountryId, ZipCode, City, Street, " +
-          "Email, Guid, IsAddressEntered, Captcha"
-    )]
-    public class InfoServiceMetadata
-    {
-        [DataType(DataType.EmailAddress)]
-        [RegularExpression(
-            @"^(?("")("".+?""@)|(([0-9a-zA-Z]((\.(?!\.))|[-!#\$%&'\*\+/=\?\^`\{\}\|~\w])*)(?<=[0-9a-zA-Z])@))(?(\[)(\[(\d{1,3}\.){3}\d{1,3}\])|(([0-9a-zA-Z][-\w]*[0-9a-zA-Z]\.)+[a-zA-Z]{2,6}))$"
-            , ErrorMessage = "E-Mail hat ungültiges Format")]
-        [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
-        [Display(Name="E-Mail")]
-        public string Email { get; set; } = string.Empty;
-
-        [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
-        [Display(Name="Anrede")]
-        public string Gender { get; set; } = string.Empty;
-
-        [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
-        [Display(Name="Vorname")]
-        public string FirstName { get; set; } = string.Empty;
-
-        [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
-        [Display(Name="Familienname")]
-        public string LastName { get; set; } = string.Empty;
-
-        [ValidateAddressFields("CountryId, ZipCode, City")]
-        [Display(Name="Entfernungsberechnung zum Veranstaltungsort aktivieren")]
-        public bool IsAddressEntered { get; set; }
-
-        [Display(Name="Land")]
-        public string? CountryId { get; set; }
-
-        [Display(Name="Postleitzahl")]
-        public string? ZipCode { get; set; }
-
-        [Display(Name="Ort")]
-        public string? City { get; set; }
-
-        [Display(Name = "Straße")]
-        [DisplayFormat(ConvertEmptyStringToNull = false)]
-        public string Street { get; set; } = string.Empty;
-
-        [Display(Name = "Ergebnis der Rechenaufgabe im Bild")]
-        [ValidationAttributes.ValidateCaptchaText]
-        [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
-        public string Captcha { get; set; } = string.Empty;
     }
 
     #region IValidatableObject Members
@@ -299,20 +343,15 @@ public class EditModel : InfoServiceEntity, IValidatableObject
 
         var email = Email.Trim();
 
-        var info = new InfoServiceEntity();
         ExistingEntryWithSameEmail = null;
-			
-        // if email found
-        if (_appDb!.InfoServiceRepository.GetRegistrationByEmail(info, email))
-        {
-            // email address was found in a different record than the current one
-            if (info.Guid != Guid)
-            {
-                errors.Add(new ValidationResult($"E-Mail '{email}' ist bereits registriert", [Email]));
 
-                // the controller will decide what to do now
-                ExistingEntryWithSameEmail = info;
-            }
+        // email address was found in a different record than the current one
+        if (_appDb.InfoServiceRepository.GetRegistrationByEmail(email) is { } existing && existing.Guid != Guid)
+        {
+            errors.Add(new ValidationResult($"E-Mail '{email}' ist bereits registriert", [Email]));
+
+            // the controller will decide what to do now
+            ExistingEntryWithSameEmail = existing;
         }
         return errors;
     }

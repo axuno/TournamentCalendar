@@ -1,4 +1,4 @@
-﻿using TournamentCalender.Data;
+﻿using TournamentCalendar.Domain.Repositories;
 
 namespace TournamentCalendar.Data;
 
@@ -14,7 +14,7 @@ public interface IAppDb
 
     GenericRepository GenericRepository => new(DbContext);
     CalendarRepository CalendarRepository => new(DbContext);
-    CountriesRepository CountriesRepository => new(DbContext);
-    InfoServiceRepository InfoServiceRepository => new(DbContext);
-    SentNewsletterRepository SentNewsletterRepository => new(DbContext);
+    ICountriesRepository CountriesRepository { get; }
+    IInfoServiceRepository InfoServiceRepository { get; }
+    ISentNewsletterRepository SentNewsletterRepository { get; }
 }

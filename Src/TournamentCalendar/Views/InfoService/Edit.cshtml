@@ -6,7 +6,7 @@
 @using TournamentCalendar.Library
 @using TournamentCalendar.Models.InfoService
 @using TournamentCalendar.Views
-@using TournamentCalendarDAL.HelperClasses
+@using TournamentCalendar.Domain.Models
 @{
     var googleConfig = new GoogleConfiguration();
     Configuration.Bind(nameof(GoogleConfiguration), googleConfig);
@@ -49,16 +49,16 @@
         <div class="row">
             <div class="col-sm-12">
                 <label asp-for="@Model.Email" class="form-label"></label>
-                <input asp-for="@Model.Email" maxlength="@InfoServiceFields.Email.MaxLength" class="form-control input-required" >
+                <input asp-for="@Model.Email" maxlength="@InfoServiceRegistration.EmailMaxLength" class="form-control input-required" >
                 <span asp-validation-for="@Model.Email" class="msg-error-text"></span>
                 <label asp-for="@Model.Gender" class="form-label"></label>
                 <select asp-for="@Model.Gender" asp-items="Model.GetGenderList()" class="form-select input-required" style="width: 10rem"></select>
                 <span asp-validation-for="@Model.Gender" class="msg-error-text"></span>
                 <label asp-for="@Model.FirstName" class="form-label"></label>
-                <input asp-for="@Model.FirstName" maxlength="@InfoServiceFields.FirstName.MaxLength" class="form-control input-required" >
+                <input asp-for="@Model.FirstName" maxlength="@InfoServiceRegistration.FirstNameMaxLength" class="form-control input-required" >
                 <span asp-validation-for="@Model.FirstName" class="msg-error-text"></span>
                 <label asp-for="@Model.LastName" class="form-label"></label>
-                <input asp-for="@Model.LastName" maxlength="@InfoServiceFields.LastName.MaxLength" class="form-control input-required" >
+                <input asp-for="@Model.LastName" maxlength="@InfoServiceRegistration.LastNameMaxLength" class="form-control input-required" >
                 <span asp-validation-for="@Model.LastName" class="msg-error-text"></span>
             </div>
         </div>
@@ -84,13 +84,13 @@
                     <select asp-for="@Model.CountryId" asp-items="(await Model.GetCountriesList())" class="form-select" style="width: 12rem"></select>
                     <span asp-validation-for="@Model.CountryId" class="msg-error-text"></span>
                     <label asp-for="@Model.ZipCode" class="form-label"></label>
-                    <input asp-for="@Model.ZipCode" maxlength="@InfoServiceFields.ZipCode.MaxLength" class="form-control" style="width:6rem">
+                    <input asp-for="@Model.ZipCode" maxlength="@InfoServiceRegistration.ZipCodeMaxLength" class="form-control" style="width:6rem">
                     <span asp-validation-for="@Model.ZipCode" class="msg-error-text"></span>
                     <label asp-for="@Model.City" class="form-label"></label>
-                    <input asp-for="@Model.City" maxlength="@InfoServiceFields.City.MaxLength" class="form-control">
+                    <input asp-for="@Model.City" maxlength="@InfoServiceRegistration.CityMaxLength" class="form-control">
                     <span asp-validation-for="@Model.City" class="msg-error-text"></span>
                     <label asp-for="@Model.Street" class="form-label"></label>
-                    <input asp-for="@Model.Street" maxlength="@InfoServiceFields.Street.MaxLength" class="form-control">
+                    <input asp-for="@Model.Street" maxlength="@InfoServiceRegistration.StreetMaxLength" class="form-control">
                     <span asp-validation-for="@Model.Street" class="msg-error-text"></span>
                     <!-- Button trigger modal -->
                     <div class="pt-3">

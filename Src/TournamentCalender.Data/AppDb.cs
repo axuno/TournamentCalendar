@@ -1,4 +1,4 @@
-﻿using TournamentCalender.Data;
+﻿using TournamentCalendar.Domain.Repositories;
 
 namespace TournamentCalendar.Data;
 
@@ -11,9 +11,15 @@ public class AppDb : IAppDb
     /// CTOR.
     /// </summary>
     /// <param name="dbContext"></param>
-    public AppDb(IDbContext dbContext)
+    /// <param name="countriesRepository"></param>
+    /// <param name="infoServiceRepository"></param>
+    /// <param name="sentNewsletterRepository"></param>
+    public AppDb(IDbContext dbContext, ICountriesRepository countriesRepository, IInfoServiceRepository infoServiceRepository, ISentNewsletterRepository sentNewsletterRepository)
     {
         DbContext = dbContext;
+        CountriesRepository = countriesRepository;
+        InfoServiceRepository = infoServiceRepository;
+        SentNewsletterRepository = sentNewsletterRepository;
     }
 
     /// <summary>
@@ -23,7 +29,7 @@ public class AppDb : IAppDb
 
     public virtual GenericRepository GenericRepository => new(DbContext);
     public virtual CalendarRepository CalendarRepository => new(DbContext);
-    public virtual CountriesRepository CountriesRepository => new(DbContext);
-    public virtual InfoServiceRepository InfoServiceRepository => new(DbContext);
-    public virtual SentNewsletterRepository SentNewsletterRepository => new(DbContext);
+    public virtual ICountriesRepository CountriesRepository { get; }
+    public virtual IInfoServiceRepository InfoServiceRepository { get; }
+    public virtual ISentNewsletterRepository SentNewsletterRepository { get; }
 }

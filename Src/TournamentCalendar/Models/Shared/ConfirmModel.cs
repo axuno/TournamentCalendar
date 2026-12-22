@@ -1,8 +1,6 @@
-﻿using SD.LLBLGen.Pro.ORMSupportClasses;
+﻿namespace TournamentCalendar.Models.Shared;
 
-namespace TournamentCalendar.Models.Shared;
-
-public class ConfirmModel<T> where T : EntityBase2
+public class ConfirmModel<T> where T : class
 {
     public bool SaveSuccessful { get; set; }
 		

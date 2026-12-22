@@ -6,7 +6,7 @@
 @using System.Globalization
 @using Microsoft.Extensions.Configuration
 @using TournamentCalendar.Library
-@using TournamentCalendarDAL.HelperClasses
+@using TournamentCalendar.Domain.Models
 @{
     const string LatLonFormat = "###.######";
     var userLocation = LocationService.GetLocation();
@@ -74,13 +74,13 @@
                     <select asp-for="@Model.CountryId" asp-items="(await Model.GetCountriesList())" class="form-select" style="width: 12rem"></select>
                     <span asp-validation-for="@Model.CountryId" class="msg-error-text"></span>
                     <label asp-for="@Model.ZipCode" class="form-label"></label>
-                    <input asp-for="@Model.ZipCode" maxlength="@InfoServiceFields.ZipCode.MaxLength" class="form-control" style="width:6rem">
+                    <input asp-for="@Model.ZipCode" maxlength="@InfoServiceRegistration.ZipCodeMaxLength" class="form-control" style="width:6rem">
                     <span asp-validation-for="@Model.ZipCode" class="msg-error-text"></span>
                     <label asp-for="@Model.City" class="form-label"></label>
-                    <input asp-for="@Model.City" maxlength="@InfoServiceFields.City.MaxLength" class="form-control">
+                    <input asp-for="@Model.City" maxlength="@InfoServiceRegistration.CityMaxLength" class="form-control">
                     <span asp-validation-for="@Model.City" class="msg-error-text"></span>
                     <label asp-for="@Model.Street" class="form-label"></label>
-                    <input asp-for="@Model.Street" maxlength="@InfoServiceFields.Street.MaxLength" class="form-control">
+                    <input asp-for="@Model.Street" maxlength="@InfoServiceRegistration.StreetMaxLength" class="form-control">
                     <span asp-validation-for="@Model.Street" class="msg-error-text"></span>
                 </div>
                 <div class="mt-3">

@@ -12,11 +12,6 @@ public class DbContext : IDbContext
 {
     private readonly object _locker = new();
 
-    public DbContext()
-    {
-        AppDb = new AppDb(this);
-    }
-
     /// <summary>
     /// The connection key used to retrieve the <see cref="ConnectionString"/>.
     /// </summary>
@@ -81,9 +76,4 @@ public class DbContext : IDbContext
             };
         }
     }
-
-    /// <summary>
-    /// Gives access to the repositories.
-    /// </summary>
-    public virtual AppDb AppDb { get; }
 }

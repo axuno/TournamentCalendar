@@ -128,6 +128,11 @@ public static class ViewName
         public const string Confirm = "~/Views/InfoService/Confirm.cshtml";
 
         /// <summary>
+        /// ~/Views/InfoService/ConfirmationResent.cshtml
+        /// </summary>
+        public const string ConfirmationResent = "~/Views/InfoService/ConfirmationResent.cshtml";
+
+        /// <summary>
         /// ~/Views/InfoService/Approve.cshtml
         /// </summary>
         public const string Approve = "~/Views/InfoService/Approve.cshtml";

@@ -1,5 +1,4 @@
 ﻿using TournamentCalendar.Data;
-using TournamentCalendarDAL.EntityClasses;
 
 namespace TournamentCalendar.Services;
 
@@ -84,11 +83,10 @@ public class UserLocationService
     /// <param name="userGuid"></param>
     public void SetFromUserGuid(Guid userGuid)
     {
-        var infoService = new InfoServiceEntity();
-        if (_appDb.InfoServiceRepository.GetRegistrationByGuid(infoService, userGuid.ToString("N")) &&
-            infoService is { Latitude: not null, Longitude: not null })
+        if (_appDb.InfoServiceRepository.GetRegistrationByGuid(userGuid.ToString("N"))
+            is { Latitude: not null, Longitude: not null } registration)
         {
-            SetGeoLocation(infoService.Latitude.Value, infoService.Longitude.Value);
+            SetGeoLocation(registration.Latitude.Value, registration.Longitude.Value);
             return;
         }
 

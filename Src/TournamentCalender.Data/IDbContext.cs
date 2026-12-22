@@ -37,11 +37,6 @@ public interface IDbContext
     int CommandTimeOut { get; set; }
 
     /// <summary>
-    /// Gives access to the repositories.
-    /// </summary>
-    AppDb AppDb { get; }
-
-    /// <summary>
     /// Gets a new instance of an <see cref="IDataAccessAdapter"/> which will be used to access repositories.
     ///  </summary>
     /// <returns>Returns a new instance of an <see cref="IDataAccessAdapter"/> which will be used to access repositories.</returns>

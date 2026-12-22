@@ -141,6 +141,7 @@
     <Folder Include="wwwroot\js\" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\TournamentCalendar.Domain\TournamentCalendar.Domain.csproj" />
     <ProjectReference Include="..\TournamentCalender.Data\TournamentCalender.Data.csproj" />
   </ItemGroup>
   <ItemGroup>

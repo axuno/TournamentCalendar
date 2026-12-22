@@ -60,7 +60,6 @@ public class BasicIntegrationTests
                         dbContext.ConnectionString = context.Configuration.GetConnectionString(dbContext.ConnectionKey)!;
 
                         services.AddSingleton<IDbContext>(dbContext);
-                        services.AddScoped<IAppDb>(s => s.GetRequiredService<IDbContext>().AppDb);
                     });
                     builder.ConfigureTestServices(services =>
                     {

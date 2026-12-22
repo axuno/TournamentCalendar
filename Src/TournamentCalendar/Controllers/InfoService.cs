@@ -1,5 +1,4 @@
-﻿using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
+﻿using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Views;
 using TournamentCalendar.Library;
 using TournamentCalendar.Data;
@@ -82,11 +81,9 @@ public class InfoService : ControllerBase
         
         model.EditMode = string.IsNullOrWhiteSpace(model.Guid) ? Models.InfoService.EditMode.New : Models.InfoService.EditMode.Change;
 
-        if (!ModelState.IsValid && model.ExistingEntryWithSameEmail is { ConfirmedOn: null })
-            // if the entry with this email address was not yet confirmed, just redirect there
-        {
-            return RedirectToAction(nameof(InfoService.Entry), nameof(Controllers.InfoService), new {guid = model.ExistingEntryWithSameEmail.Guid });
-        }
+        // The existing entry is only set if all fields are valid, including the captcha
+        if (!ModelState.IsValid && model.ExistingEntryWithSameEmail is { ConfirmedOn: null } unconfirmedEntry)
+            return await ResendConfirmation(unconfirmedEntry);
 
         // todo: what to do, if the email was already confirmed? Re-send confirmation email without asking?
         if (!ModelState.IsValid)
@@ -103,12 +100,13 @@ public class InfoService : ControllerBase
             return View(ViewName.InfoService.Edit, model);
         }
 
+        var hadLocation = model is { Latitude: not null, Longitude: not null };
         var googleApi = new GoogleConfiguration();
         Configuration.Bind(nameof(GoogleConfiguration), googleApi);
         await model.TryGetLongitudeLatitude(googleApi);
         model.Normalize();
 			
-        var confirmationModel = new Models.Shared.ConfirmModel<InfoServiceEntity>();
+        var confirmationModel = new Models.Shared.ConfirmModel<InfoServiceRegistration>();
 
         try
         {
@@ -120,6 +118,8 @@ public class InfoService : ControllerBase
 
             if (model is { Latitude: not null, Longitude: not null })
                 _locationService.SetGeoLocation(model.Latitude.Value, model.Longitude.Value);
+            else if (hadLocation) // the address was removed
+                _locationService.ClearGeoLocation();
 
             confirmationModel = await new Mailer(_mailMergeService, _domainName).MailInfoServiceRegistrationForm(confirmationModel,
                 Url.Action(nameof(Approve), nameof(Controllers.InfoService), new { guid = model.Guid })!,
@@ -132,6 +132,29 @@ public class InfoService : ControllerBase
             _logger.LogError(ex, "Email: {Email}, First/Last Name: {FirstName} {LastName}", model.Email, model.FirstName, model.LastName);
             return View(ViewName.InfoService.Confirm, confirmationModel);
         }
+    }
+
+    /// <summary>
+    /// Sends the email with the confirmation link again. The entry itself is not displayed,
+    /// because the visitor did not prove access to the mailbox.
+    /// </summary>
+    private async Task<IActionResult> ResendConfirmation(InfoServiceRegistration registration)
+    {
+        HttpContext.Session.Remove(Axuno.Web.CaptchaSvgGenerator.CaptchaSessionKeyName);
+        var confirmationModel = new Models.Shared.ConfirmModel<InfoServiceRegistration> { Entity = registration };
+
+        try
+        {
+            await new Mailer(_mailMergeService, _domainName).MailInfoServiceRegistrationForm(confirmationModel,
+                Url.Action(nameof(Approve), nameof(Controllers.InfoService), new { guid = registration.Guid })!,
+                Url.Action(nameof(Entry), nameof(Controllers.InfoService), new { guid = registration.Guid })!);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not resend the confirmation to {Email}", registration.Email);
+        }
+
+        return View(ViewName.InfoService.ConfirmationResent, confirmationModel);
     }
 
     /// <summary>
@@ -157,7 +180,7 @@ public class InfoService : ControllerBase
             return View(ViewName.InfoService.Approve, false);
 
         ViewBag.TitleTagText = "Volley-News bestätigen";
-        var approveModel = new Models.Shared.ApproveModelTournamentCalendar<InfoServiceEntity>(_appDb,InfoServiceFields.Guid == guid, InfoServiceFields.ConfirmedOn);
+        var approveModel = new Models.InfoService.ApproveModel(_appDb, guid);
         return View(ViewName.InfoService.Approve, await approveModel.Save(cancellationToken));
     }
 }

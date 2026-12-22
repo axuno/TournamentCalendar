@@ -12,5 +12,6 @@
   <ItemGroup>
     <ProjectReference Include="..\DAL\DatabaseGeneric\TournamentCalendarDAL.DbGeneric.csproj" />
     <ProjectReference Include="..\DAL\DatabaseSpecific\TournamentCalendarDAL.DbSpecific.csproj" />
+    <ProjectReference Include="..\TournamentCalendar.Domain\TournamentCalendar.Domain.csproj" />
   </ItemGroup>
 </Project>
