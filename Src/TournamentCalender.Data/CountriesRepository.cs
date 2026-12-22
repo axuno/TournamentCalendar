@@ -12,16 +12,6 @@ namespace TournamentCalendar.Data;
 
 public class CountriesRepository : GenericRepository
 {
-    /// <summary>
-    /// Duration for caching query results.
-    /// </summary>
-    public readonly TimeSpan CacheDuration = TimeSpan.FromDays(1);
-
-    /// <summary>
-    /// The tag for all calendar caches. Caches can be purged using this tag.
-    /// </summary>
-    public static readonly string CacheTag = "Countries";
-
     public CountriesRepository(IDbContext dbContext) : base(dbContext) { }
 
     public virtual async Task GetCountriesList(EntityCollection<CountryEntity> countries, ICollection<string> forIds, CancellationToken cancellationToken)
@@ -29,7 +19,6 @@ public class CountriesRepository : GenericRepository
         using var da = _dbContext.GetNewAdapter();
         var metaData = new LinqMetaData(da);
         var allCountries = await (from ce in metaData.Country select ce)
-            .CacheResultset(CacheDuration, CacheTag)
             .ExecuteAsync<EntityCollection<CountryEntity>>(cancellationToken);
 
         countries.Clear();

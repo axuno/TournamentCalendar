@@ -27,12 +27,12 @@ public class CalendarWorkflowTests : WorkflowTestBase
     private string PostalCode => RunId;
 
     [TearDown]
-    public void DeleteTestRows()
+    public async Task DeleteTestRows()
     {
         using var da = DbContext.GetNewAdapter();
         da.DeleteEntitiesDirectly(typeof(CalendarEntity),
             new RelationPredicateBucket(new FieldLikePredicate(CalendarFields.PostedByEmail, null, $"ct-{RunId}-%")));
-        PurgeCache();
+        await PurgeCache();
     }
 
     #region *** New entry ***
@@ -690,7 +690,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     public async Task Display_ShowsOnlyActiveEntries(bool isApproved, bool isDeleted, bool isVisible)
     {
         var id = Insert("display", isApproved, isDeleted).Id;
-        PurgeCache();
+        await PurgeCache();
 
         var overview = await Html(await Client.GetAsync("/calendar"));
         var list = await Html(await Client.GetAsync("/synd/calendar.html"));
@@ -705,7 +705,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     public async Task Display_Overview_ShowsColumns()
     {
         var id = Insert("overview").Id;
-        PurgeCache();
+        await PurgeCache();
 
         var withoutLocation = await Html(await Client.GetAsync("/calendar"));
         var withLocation = await Html(await GetWithLocation("/calendar"));
@@ -724,7 +724,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     public async Task Display_SingleEntry_ShowsAllDetails(bool withLocation)
     {
         var url = $"/calendar/{Insert("single").Id}";
-        PurgeCache();
+        await PurgeCache();
 
         var html = await Html(withLocation ? await GetWithLocation(url) : await Client.GetAsync(url));
 
@@ -744,7 +744,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     public async Task Display_SingleEntry_WithNullColumns()
     {
         var id = Insert("nulls", withNulls: true).Id;
-        PurgeCache();
+        await PurgeCache();
 
         var html = await Html(await Client.GetAsync($"/calendar/{id}"));
 
@@ -755,7 +755,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     public async Task Display_SingleEntry_EditorGetsEditLink()
     {
         var existing = Insert("editor");
-        PurgeCache();
+        await PurgeCache();
         await SignIn();
 
         var html = await Html(await Client.GetAsync($"/calendar/{existing.Id}"));
@@ -767,7 +767,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     public async Task Display_AfterApproval_IsUpdatedImmediately()
     {
         var existing = Insert("cache", isApproved: false);
-        PurgeCache();
+        await PurgeCache();
         var before = await Html(await Client.GetAsync("/calendar"));
 
         await Client.GetAsync($"/calendar/approve/{existing.Guid}");
@@ -801,7 +801,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
             Insert("nl-old");
             Insert("nl-new", modifiedOn: new DateTime(2091, 1, 1), postalCode: "new");
             Insert("nl-hidden", isDeleted: true, modifiedOn: new DateTime(2091, 1, 1), postalCode: "hidden");
-            PurgeCache();
+            await PurgeCache();
 
             using var scope = Factory.Services.CreateScope();
             var model = await new Models.Newsletter.NewsletterModel(scope.ServiceProvider.GetRequiredService<IAppDb>(), new UserLocation(null, null))
@@ -984,7 +984,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
         return da.FetchEntityUsingUniqueConstraint(entity, new PredicateExpression(CalendarFields.PostedByEmail == $"ct-{RunId}-{name}@example.org")) ? entity : null;
     }
 
-    private void PurgeCache() => CacheController.PurgeResultsets(CalendarRepository.CacheTag, DbContext.ConnectionString);
+    private ValueTask PurgeCache() => CalendarCachePurge.PurgeAsync(Factory.Services);
 
     private static string NullColumns(CalendarEntity e)
     {

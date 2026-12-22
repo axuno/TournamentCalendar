@@ -10,8 +10,6 @@ namespace TournamentCalendar.Data;
 /// </summary>
 public class DbContext : IDbContext
 {
-    private readonly object _locker = new();
-
     /// <summary>
     /// The connection key used to retrieve the <see cref="ConnectionString"/>.
     /// </summary>
@@ -47,33 +45,24 @@ public class DbContext : IDbContext
     /// <returns>Returns a new instance of an <see cref="IDataAccessAdapter"/> which will be used to access repositories.</returns>
     public virtual IDataAccessAdapter GetNewAdapter()
     {
-        lock (_locker)
+        return new DataAccessAdapter(ConnectionString)
         {
-            // see docs: https://www.llblgen.com/Documentation/5.9/LLBLGen%20Pro%20RTF/Using%20the%20generated%20code/gencode_resultsetcaching.htm
-            // if connection string exists, the method simply returns without creating a new cache
-            // ** Note ** The connection string must be EXACTLY as it's used for queries.
-            // The constructor argument is the purge interval in seconds. Entry lifetime is set per query via CacheDuration.
-            CacheController.RegisterCache(ConnectionString, new ResultsetCache((int)TimeSpan.FromDays(1).TotalSeconds));
-
-            return new DataAccessAdapter(ConnectionString)
-            {
-                KeepConnectionOpen = true,
-                CompatibilityLevel = SqlServerCompatibilityLevel.SqlServer2012,
-                CommandTimeOut = CommandTimeOut,
-                // As pointed out in https://www.llblgen.com/tinyforum/Thread/27471, Catalog and Schema
-                // could also be overwritten with string.Empty. In this case, the default Schema
-                // and the database from the connection string would be used.
-                CatalogNameOverwrites =
-                    new CatalogNameOverwriteHashtable(new Dictionary<string, string> { { "*", Catalog } })
-                    {
-                        CatalogNameUsageSetting = CatalogNameUsage.ForceName
-                    },
-                SchemaNameOverwrites =
-                    new SchemaNameOverwriteHashtable(new Dictionary<string, string> { { "*", Schema } })
-                    {
-                        SchemaNameUsageSetting = SchemaNameUsage.ForceName
-                    }
-            };
-        }
+            KeepConnectionOpen = true,
+            CompatibilityLevel = SqlServerCompatibilityLevel.SqlServer2012,
+            CommandTimeOut = CommandTimeOut,
+            // As pointed out in https://www.llblgen.com/tinyforum/Thread/27471, Catalog and Schema
+            // could also be overwritten with string.Empty. In this case, the default Schema
+            // and the database from the connection string would be used.
+            CatalogNameOverwrites =
+                new CatalogNameOverwriteHashtable(new Dictionary<string, string> { { "*", Catalog } })
+                {
+                    CatalogNameUsageSetting = CatalogNameUsage.ForceName
+                },
+            SchemaNameOverwrites =
+                new SchemaNameOverwriteHashtable(new Dictionary<string, string> { { "*", Schema } })
+                {
+                    SchemaNameUsageSetting = SchemaNameUsage.ForceName
+                }
+        };
     }
 }

@@ -4,6 +4,7 @@ using NUnit.Framework;
 using SD.LLBLGen.Pro.ORMSupportClasses;
 using TournamentCalender.Data;
 using TournamentCalendar.Data;
+using TournamentCalendar.Data.Caching;
 using TournamentCalendar.Data.LlbGen;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Domain.Repositories;
@@ -45,9 +46,9 @@ public class RepositoryInterfaceTests
     [Test]
     public void AppDb_ExposesRepositoriesRegisteredInDi()
     {
-        Assert.That(_appDb.CalendarRepository, Is.TypeOf<LlbGenCalendarRepository>());
+        Assert.That(_appDb.CalendarRepository, Is.TypeOf<CachingCalendarRepository>());
         Assert.That(_appDb.CalendarRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICalendarRepository>()));
-        Assert.That(_appDb.CountriesRepository, Is.TypeOf<LlbGenCountriesRepository>());
+        Assert.That(_appDb.CountriesRepository, Is.TypeOf<CachingCountriesRepository>());
         Assert.That(_appDb.CountriesRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICountriesRepository>()));
         Assert.That(_appDb.InfoServiceRepository, Is.TypeOf<LlbGenInfoServiceRepository>());
         Assert.That(_appDb.InfoServiceRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<IInfoServiceRepository>()));
@@ -234,7 +235,7 @@ public class RepositoryInterfaceTests
         }
         finally
         {
-            DeleteTournaments(tournament, changed);
+            await DeleteTournaments(tournament, changed);
         }
     }
 
@@ -273,7 +274,7 @@ public class RepositoryInterfaceTests
         }
         finally
         {
-            DeleteTournaments(tournament);
+            await DeleteTournaments(tournament);
         }
     }
 
@@ -300,7 +301,7 @@ public class RepositoryInterfaceTests
         }
         finally
         {
-            DeleteTournaments(tournament);
+            await DeleteTournaments(tournament);
         }
     }
 
@@ -325,7 +326,7 @@ public class RepositoryInterfaceTests
         }
         finally
         {
-            DeleteTournaments(stored);
+            await DeleteTournaments(stored);
         }
     }
 
@@ -411,14 +412,14 @@ public class RepositoryInterfaceTests
             .Where(f => f.DataType == typeof(string) && f.CurrentValue is null).Select(f => f.Name).ToArray();
     }
 
-    private void DeleteTournaments(params Tournament[] tournaments)
+    private async Task DeleteTournaments(params Tournament[] tournaments)
     {
         using var da = _appDb.DbContext.GetNewAdapter();
         foreach (var tournament in tournaments)
         {
             da.DeleteEntitiesDirectly(typeof(CalendarEntity), new RelationPredicateBucket(CalendarFields.Guid == tournament.Guid));
         }
-        CacheController.PurgeResultsets(CalendarRepository.CacheTag, _appDb.DbContext.ConnectionString);
+        await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
 
     [Test]

@@ -12,8 +12,6 @@ using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.AspNetCore.Rewrite;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SD.LLBLGen.Pro.ORMSupportClasses;
-using TournamentCalendar.Data.LlbGen;
-using TournamentCalendar.Domain.Repositories;
 using TournamentCalendar.Middleware;
 using TournamentCalendar.Services;
 
@@ -57,6 +55,9 @@ public static class WebAppStartup
 
         // Adds a default in-memory cache implementation
         services.AddMemoryCache();
+
+        // Used by the caching repository decorators (in-process L1 only, no L2 configured)
+        services.AddHybridCache();
 
         // Add services required for using options.
         services.AddOptions();
@@ -132,10 +133,7 @@ public static class WebAppStartup
         ConfigureLlblgenPro(dbContext, context.HostingEnvironment);
         
         services.TryAddSingleton<Data.IDbContext>(dbContext);
-        services.AddScoped<ICalendarRepository, LlbGenCalendarRepository>();
-        services.AddScoped<ICountriesRepository, LlbGenCountriesRepository>();
-        services.AddScoped<IInfoServiceRepository, LlbGenInfoServiceRepository>();
-        services.AddScoped<ISentNewsletterRepository, LlbGenSentNewsletterRepository>();
+        services.AddPersistence();
         services.AddScoped<Data.IAppDb, Data.AppDb>();
         services.AddScoped<UserLocationService>();
 

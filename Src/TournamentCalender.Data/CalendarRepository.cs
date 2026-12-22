@@ -15,16 +15,6 @@ public class CalendarRepository
 {
     private readonly IDbContext _dbContext;
 
-    /// <summary>
-    /// Duration for caching query results.
-    /// </summary>
-    public readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(60);
-
-    /// <summary>
-    /// The tag for all calendar caches. Caches can be purged using this tag.
-    /// </summary>
-    public static readonly string CacheTag = "Calendar";
-
     public CalendarRepository(IDbContext dbContext)
     {
         _dbContext = dbContext;
@@ -98,9 +88,7 @@ public class CalendarRepository
     public virtual async Task<bool> Save(CalendarEntity entity, bool refetchAfterSave, CancellationToken cancellationToken)
     {
         using var da = _dbContext.GetNewAdapter();
-        var result = await da.SaveEntityAsync(entity, refetchAfterSave, cancellationToken);
-        PurgeCalendarCaches();
-        return result;
+        return await da.SaveEntityAsync(entity, refetchAfterSave, cancellationToken);
     }
 
     public virtual async Task<List<CalendarEntity>> GetActiveTournaments(DateTime sinceDate, CancellationToken cancellationToken)
@@ -116,7 +104,7 @@ public class CalendarRepository
         var result = await (from tc in metaData.Calendar
             where tc.DateFrom > DateTime.Today.Date && tc.ApprovedOn != null && tc.DeletedOn == null
             orderby tc.DateFrom ascending
-            select tc).CacheResultset(CacheDuration, CacheTag).ExecuteAsync<EntityCollection<CalendarEntity>>(cancellationToken);
+            select tc).ExecuteAsync<EntityCollection<CalendarEntity>>(cancellationToken);
         return result.ToList();
     }
 
@@ -162,15 +150,7 @@ public class CalendarRepository
     public virtual async Task GetTournamentRelationshipEntities(EntityCollection<SurfaceEntity> surface, EntityCollection<PlayingAbilityEntity> ability, CancellationToken cancellationToken)
     {
         using var da = _dbContext.GetNewAdapter();
-        await da.FetchEntityCollectionAsync(new QueryParameters { CollectionToFetch = surface, CacheResultset = true, CacheDuration = CacheDuration, CacheTag = CacheTag}, cancellationToken);
-        await da.FetchEntityCollectionAsync(new QueryParameters { CollectionToFetch = ability, CacheResultset = true, CacheDuration = CacheDuration, CacheTag = CacheTag}, cancellationToken);
-    }
-
-    /// <summary>
-    /// Remove tagged result sets from the <see cref="CacheController"/>.
-    /// </summary>
-    private void PurgeCalendarCaches()
-    {
-        CacheController.PurgeResultsets(CacheTag, _dbContext.ConnectionString);
+        await da.FetchEntityCollectionAsync(new QueryParameters { CollectionToFetch = surface }, cancellationToken);
+        await da.FetchEntityCollectionAsync(new QueryParameters { CollectionToFetch = ability }, cancellationToken);
     }
 }

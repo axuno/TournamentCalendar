@@ -56,7 +56,7 @@ public class CalendarRepositoryCharacterizationTests
             }
         }
         _inserted.Clear();
-        CacheController.PurgeResultsets(CalendarRepository.CacheTag, _dbContext.ConnectionString);
+        await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
 
     private CalendarEntity NewEntry(DateTime dateFrom, bool approved, bool deleted, string? postalCode = null, DateTime? modifiedOn = null)
@@ -93,18 +93,6 @@ public class CalendarRepositoryCharacterizationTests
         _inserted.Add(entity);
         var saved = await _repository.Save(entity, true, CancellationToken.None);
         Assert.That(saved, Is.True, "Test setup: Save of Calendar entry failed");
-        return entity;
-    }
-
-    /// <summary>
-    /// Inserts through the adapter directly, which skips <see cref="CalendarRepository.Save"/> and its cache purge.
-    /// </summary>
-    private async Task<CalendarEntity> InsertWithoutCachePurgeAsync(CalendarEntity entity)
-    {
-        _inserted.Add(entity);
-        using var da = _dbContext.GetNewAdapter();
-        var saved = await da.SaveEntityAsync(entity, true, CancellationToken.None);
-        Assert.That(saved, Is.True, "Test setup: direct insert of Calendar entry failed");
         return entity;
     }
 
@@ -262,24 +250,6 @@ public class CalendarRepositoryCharacterizationTests
         var ids = (await GetAllActiveAsync()).Select(t => t.Id).ToList();
 
         Assert.That(ids, Does.Contain(saved.Id));
-    }
-
-    /// <summary>
-    /// Records the cache window. A row written around the repository (no purge) stays invisible to
-    /// <see cref="CalendarRepository.GetAllActiveTournaments"/> until the "Calendar" tag is purged.
-    /// </summary>
-    [Test]
-    public async Task DirectDatabaseInsert_IsNotVisibleUntilCachePurged()
-    {
-        _ = await GetAllActiveAsync();
-        var direct = await InsertWithoutCachePurgeAsync(NewEntry(ActiveFrom, approved: true, deleted: false));
-
-        var staleIds = (await GetAllActiveAsync()).Select(t => t.Id).ToList();
-        CacheController.PurgeResultsets(CalendarRepository.CacheTag, _dbContext.ConnectionString);
-        var freshIds = (await GetAllActiveAsync()).Select(t => t.Id).ToList();
-
-        Assert.That(staleIds, Does.Not.Contain(direct.Id));
-        Assert.That(freshIds, Does.Contain(direct.Id));
     }
 
     [Test]

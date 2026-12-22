@@ -223,6 +223,6 @@ public class GoldenSnapshotTests
                 await da.DeleteEntityAsync(existing, CancellationToken.None);
             }
         }
-        CacheController.PurgeResultsets(CalendarRepository.CacheTag, _dbContext.ConnectionString);
+        await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
 }
