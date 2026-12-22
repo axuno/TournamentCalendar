@@ -107,8 +107,15 @@ public class Calendar : ControllerBase
 
         model.EditMode = string.IsNullOrWhiteSpace(model.Guid) ? EditMode.New : EditMode.Change;
 
+        // Only editors may publish a new entry without the confirmation link in the email
+        if (model.EditMode == EditMode.New && !User.IsInRole(Library.Authentication.Constants.RoleName.Editor))
+        {
+            model.ApprovedOn = null;
+        }
+
         if (!ModelState.IsValid)
         {
+            if (model.EditMode == EditMode.Change) model.LoadStoredStatus();
             return View(ViewName.Calendar.Edit, model);
         }
             

@@ -19,9 +19,11 @@ public class Newsletter : ControllerBase
     [HttpGet("show")]
     public async Task<IActionResult> Show(CancellationToken cancellationToken)
     {
-        var model = await new NewsletterModel(_appDb, _userLocation).InitializeAndLoad(cancellationToken);
+        // The newsletter is not completed yet
+        // var model = await new NewsletterModel(_appDb, _userLocation).InitializeAndLoad(cancellationToken);
+        // return View("Show", model);
 
-        return View("Show", model);
+        return await Task.FromResult(Content("show"));
     }
 
     [HttpGet("send")]

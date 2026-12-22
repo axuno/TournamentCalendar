@@ -64,21 +64,24 @@ public class CalendarWorkflowTests : WorkflowTestBase
     }
 
     /// <summary>
-    /// The form does not contain the field for anonymous users.
+    /// The form contains the field only for editors. All others must use the link in the email.
     /// </summary>
-    [TestCase("true")]
-    [TestCase("false")]
-    public async Task New_WithShowTournament_IsApprovedImmediately(string value)
+    [TestCase(false, "true", false)]
+    [TestCase(false, "false", false)]
+    [TestCase(true, "true", true)]
+    [TestCase(true, "false", false)]
+    public async Task New_WithShowTournament_IsApprovedOnlyForEditors(bool isEditor, string value, bool isApproved)
     {
+        if (isEditor) await SignIn();
         var form = Form("show");
         form["ShowTournament"] = value;
 
         var html = await PostEntry(form);
 
         var row = Fetch("show")!;
-        Assert.That(row.ApprovedOn, Is.EqualTo(DateTime.Now).Within(1).Minutes);
+        Assert.That(row.ApprovedOn, isApproved ? Is.EqualTo(DateTime.Now).Within(1).Minutes : Is.Null);
         Assert.That(row.DeletedOn, Is.Null);
-        Assert.That(html, Does.Contain("und wird im Kalender gezeigt"));
+        Assert.That(html, Does.Contain(isApproved ? "und wird im Kalender gezeigt" : "wird aber im Kalender nicht gezeigt"));
         Assert.That(SingleMail(), Does.Contain(row.Guid));
     }
 
@@ -160,19 +163,22 @@ public class CalendarWorkflowTests : WorkflowTestBase
     }
 
     /// <summary>
-    /// The code intends to swap the values, but it never finds them in the list.
+    /// 99 is "unlimited", and "unlimited to 2" is not the same as "2 to unlimited".
     /// </summary>
-    [Test]
-    public async Task New_PlayingAbilityInWrongOrder_IsNotSwapped()
+    [TestCase(7, 2, 2, 7)]
+    [TestCase(2, 7, 2, 7)]
+    [TestCase(2, 99, 2, 99)]
+    [TestCase(99, 2, 99, 2)]
+    public async Task New_PlayingAbilityInWrongOrder_IsSwapped(long from, long to, long expectedFrom, long expectedTo)
     {
         var form = Form("ability");
-        form["PlayingAbilityFrom"] = "7";
-        form["PlayingAbilityTo"] = "2";
+        form["PlayingAbilityFrom"] = from.ToString();
+        form["PlayingAbilityTo"] = to.ToString();
 
         await PostEntry(form);
 
         var row = Fetch("ability")!;
-        Assert.That((row.PlayingAbilityFrom, row.PlayingAbilityTo), Is.EqualTo((7L, 2L)));
+        Assert.That((row.PlayingAbilityFrom, row.PlayingAbilityTo), Is.EqualTo((expectedFrom, expectedTo)));
     }
 
     [TestCase("Surface", "99")]
@@ -194,9 +200,6 @@ public class CalendarWorkflowTests : WorkflowTestBase
 
     #region *** Validation ***
 
-    /// <summary>
-    /// Values which are rejected by property setters (dates, times) do not have an error message.
-    /// </summary>
     [TestCase("TournamentName", "", "'Turniername' ist erforderlich")]
     [TestCase("Organizer", "", "'Veranstalter' ist erforderlich")]
     [TestCase("Venue", "", "'Name des Austragungsorts (Halle bzw. Platz)' ist erforderlich")]
@@ -209,14 +212,21 @@ public class CalendarWorkflowTests : WorkflowTestBase
     [TestCase("PostedByEmail", "no-mail", "''Gemeldet von' E-Mail' enthält keine gültige E-Mail Adresse")]
     [TestCase("Email", "no-mail", "'E-Mail Ansprechpartner' enthält keine gültige E-Mail Adresse")]
     [TestCase("Website", "no web", "'Web-Adresse' hat ungültiges Format")]
-    [TestCase("DateFromText", "", "'Anmeldeschluss' muss vor Turnierbeginn und mind. 1 Tag in der Zukunft liegen")]
-    [TestCase("DateFromText", "abc", "'Anmeldeschluss' muss vor Turnierbeginn und mind. 1 Tag in der Zukunft liegen")]
+    [TestCase("DateFromText", "", "'Datum von' ist erforderlich")]
+    [TestCase("DateFromText", "abc", "'Datum von' hat ungültiges Format")]
+    [TestCase("DateToText", "", "'Datum bis' ist erforderlich")]
+    [TestCase("DateToText", "31.02.2030", "'Datum bis' hat ungültiges Format")]
     [TestCase("DateFromText", "01.01.2020", "'Datum von' muss mind. 2 Tage, max. 1 Jahr in der Zukunft liegen|'Anmeldeschluss' muss vor Turnierbeginn und mind. 1 Tag in der Zukunft liegen")]
     [TestCase("DateToText", "01.01.2020", "'Datum bis' muss mind. 2 Tage, max. 1 Jahr in der Zukunft liegen")]
     [TestCase("ClosingDateText", "01.01.2020", "'Anmeldeschluss' muss vor Turnierbeginn und mind. 1 Tag in der Zukunft liegen")]
-    [TestCase("ClosingDateText", "abc", "")]
-    [TestCase("TimeFrom", "25:00", "")]
-    [TestCase("TimeFrom", "", "")]
+    [TestCase("ClosingDateText", "abc", "'Anmeldeschluss' hat ungültiges Format")]
+    [TestCase("ClosingDateText", "", "'Anmeldeschluss' ist erforderlich")]
+    [TestCase("TimeFrom", "25:00", "'Uhrzeit von' hat ungültiges Format")]
+    [TestCase("TimeFrom", "5", "'Uhrzeit von' hat ungültiges Format")]
+    [TestCase("TimeFrom", "", "'Uhrzeit von' ist erforderlich")]
+    [TestCase("TimeTo", "25:00", "'Uhrzeit bis' hat ungültiges Format")]
+    [TestCase("TimeTo", "abc", "'Uhrzeit bis' hat ungültiges Format")]
+    [TestCase("TimeTo", "", "'Uhrzeit bis' ist erforderlich")]
     [TestCase("NumOfTeams", "999", "'Anzahl Teams' zwischen 0 und 998")]
     [TestCase("NumOfTeams", "", "Der Wert kann nicht leer sein.")]
     [TestCase("NumPlayersMale", "7", "'Anzahl Herren' zwischen 0 und 6")]
@@ -234,6 +244,8 @@ public class CalendarWorkflowTests : WorkflowTestBase
         var html = await AssertRejected(form);
 
         Assert.That(string.Join("|", SummaryErrors(html)), Is.EqualTo(expected));
+        if (field.StartsWith("Date") || field.StartsWith("Time") || field.StartsWith("Closing"))
+            Assert.That(InputValue(html, field), Is.EqualTo(value), "The input is displayed again");
     }
 
     [TestCase("TournamentName", 255)]
@@ -302,21 +314,6 @@ public class CalendarWorkflowTests : WorkflowTestBase
 
     #endregion
 
-    /// <summary>
-    /// An invalid end time falls back to the default instead of being rejected.
-    /// </summary>
-    [TestCase("")]
-    [TestCase("25:00")]
-    public async Task New_InvalidTimeTo_IsReplacedByDefault(string value)
-    {
-        var form = Form("timeto");
-        form["TimeTo"] = value;
-
-        await PostEntry(form);
-
-        Assert.That(Fetch("timeto")!.DateTo, Is.EqualTo(StartDate.AddDays(1).AddHours(18)));
-    }
-
     #region *** Duplicates ***
 
     [TestCase(true, false, true)]
@@ -349,14 +346,22 @@ public class CalendarWorkflowTests : WorkflowTestBase
         Assert.That(Fetch("nodupe"), Is.Not.Null);
     }
 
-    /// <summary>
-    /// Other than with new entries, also entries which are no longer visible count as duplicates.
-    /// </summary>
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task Change_ToSimilarEntry_IsRejected(bool isDeleted)
+    [Test]
+    public async Task Change_ToSimilarHiddenEntry_IsSaved()
     {
-        Insert("existing", isDeleted: isDeleted);
+        Insert("existing", isDeleted: true);
+        var form = Form(Insert("mine", postalCode: "mine"));
+        form["PostalCode"] = PostalCode;
+
+        await PostEntry(form);
+
+        Assert.That(Fetch("mine")!.PostalCode, Is.EqualTo(PostalCode));
+    }
+
+    [Test]
+    public async Task Change_ToSimilarEntry_IsRejected()
+    {
+        Insert("existing");
         var mine = Insert("mine", postalCode: "mine");
         var form = Form(mine);
         form["PostalCode"] = $"  {PostalCode}";
@@ -477,16 +482,13 @@ public class CalendarWorkflowTests : WorkflowTestBase
         Assert.That(new[] { "Special", "PostedByPassword", "CreatedByUser", "AttachmentFile" }.Select(n => row.Fields[n].CurrentValue), Has.All.Null);
     }
 
-    /// <summary>
-    /// The code intends to skip the request if the address is unchanged, but <c>Normalize</c> marks all text fields as changed.
-    /// </summary>
-    [TestCase("Street", "Neuweg 9")]
-    [TestCase("PostalCode", "other")]
-    [TestCase("City", "Ulm")]
-    [TestCase("CountryId", "AT")]
-    [TestCase("Venue", "Neue Halle")]
-    [TestCase("Venue", "Alte Halle", Description = "Nothing changed")]
-    public async Task Change_AnyField_StartsGeocoding(string field, string value)
+    [TestCase("Street", "Neuweg 9", true)]
+    [TestCase("PostalCode", "other", true)]
+    [TestCase("City", "Ulm", true)]
+    [TestCase("CountryId", "AT", true)]
+    [TestCase("Venue", "Neue Halle", false)]
+    [TestCase("Street", " Altweg 2 ", false)]
+    public async Task Change_StartsGeocodingOnlyIfAddressChanged(string field, string value, bool isRequested)
     {
         var form = Form(Insert("geo"));
         form[field] = value;
@@ -494,9 +496,24 @@ public class CalendarWorkflowTests : WorkflowTestBase
         await PostEntry(form);
 
         var row = Fetch("geo")!;
-        Assert.That(row.Fields[field].CurrentValue, Is.EqualTo(value));
+        Assert.That(row.Fields[field].CurrentValue, Is.EqualTo(value.Trim()));
+        Assert.That(Proxy.RequestedHosts, Is.EqualTo(isRequested ? new[] { "maps.googleapis.com" } : Array.Empty<string>()));
+        Assert.That((row.Latitude, row.Longitude), Is.EqualTo(isRequested ? ((double?) null, (double?) null) : (48.1, 11.5)),
+            "The coordinates of the old address are not kept for a new one");
+    }
+
+    [Test]
+    public async Task Change_WithoutStoredCoordinates_RepeatsGeocoding()
+    {
+        var form = Form(Insert("geo"));
+        form["Street"] = "Neuweg 9";
+        await PostEntry(form);
+        Assert.That(Fetch("geo")!.Latitude, Is.Null, "Test setup");
+        Proxy.RequestedHosts.Clear();
+
+        await PostEntry(form);
+
         Assert.That(Proxy.RequestedHosts, Is.EqualTo(new[] { "maps.googleapis.com" }));
-        Assert.That((row.Latitude, row.Longitude), Is.EqualTo(((double?) 48.1, (double?) 11.5)), "Without result, the stored coordinates are kept");
     }
 
     [TestCase("false")]
@@ -533,16 +550,19 @@ public class CalendarWorkflowTests : WorkflowTestBase
         Assert.That(SingleMail(), Does.Contain(existing.Guid));
     }
 
-    [Test]
-    public async Task Change_InvalidForm_ShowsChangeForm()
+    [TestCase(true, false, true)]
+    [TestCase(true, true, false)]
+    [TestCase(false, false, false)]
+    public async Task Change_InvalidForm_ShowsStoredStatus(bool isApproved, bool isDeleted, bool isVisible)
     {
-        var existing = Insert("inv");
+        var existing = Insert("inv", isApproved, isDeleted);
         var form = Form(existing);
         form["Street"] = string.Empty;
 
         var html = await PostEntry(form);
 
-        Assert.That(html, Does.Contain("Turniereintrag ändern").And.Contain("Letzte Änderung: keine"));
+        Assert.That(html, Does.Contain("Turniereintrag ändern").And.Contain("Letzte Änderung: 03.02.2020 - 04:05:06"));
+        Assert.That(html, Does.Contain(isVisible ? "bis zum Veranstaltungsdatum im Turnierkalender sichtbar" : "derzeit nicht sichtbar"));
         Assert.That(InputValue(html, "Guid"), Is.EqualTo(existing.Guid));
         Assert.That(Describe(Fetch("inv")), Is.EqualTo(Describe(existing)));
     }
@@ -626,6 +646,17 @@ public class CalendarWorkflowTests : WorkflowTestBase
         var row = Fetch("approve")!;
         Assert.That(html, Does.Contain("msg-success"));
         Assert.That((row.ApprovedOn, row.DeletedOn, row.ModifiedOn), Is.EqualTo((existing.ApprovedOn, existing.DeletedOn, existing.ModifiedOn)));
+    }
+
+    [Test]
+    public async Task Approve_DuplicateOfHiddenEntry_IsApproved()
+    {
+        Insert("other", isDeleted: true);
+        var existing = Insert("approve", isApproved: false);
+
+        await Client.GetAsync($"/calendar/approve/{existing.Guid}");
+
+        Assert.That(Fetch("approve")!.ApprovedOn, Is.Not.Null);
     }
 
     [Test]
@@ -746,7 +777,19 @@ public class CalendarWorkflowTests : WorkflowTestBase
     }
 
     [Test]
-    public async Task Newsletter_CountsEntriesModifiedSinceLastNewsletter()
+    public async Task Newsletter_Show_DoesNotCreateRow()
+    {
+        using var da = DbContext.GetNewAdapter();
+        var before = da.GetDbCount(new EntityCollection<SentNewsletterEntity>(), null);
+
+        var html = await Html(await Client.GetAsync("/nl/show"));
+
+        Assert.That(html, Is.EqualTo("show"));
+        Assert.That(da.GetDbCount(new EntityCollection<SentNewsletterEntity>(), null), Is.EqualTo(before));
+    }
+
+    [Test]
+    public async Task Newsletter_ContainsEntriesModifiedSinceLastNewsletter()
     {
         using var da = DbContext.GetNewAdapter();
         Assume.That(da.GetDbCount(new EntityCollection<SentNewsletterEntity>(), null), Is.Zero, "Requires an empty SentNewsletters table");
@@ -760,9 +803,11 @@ public class CalendarWorkflowTests : WorkflowTestBase
             Insert("nl-hidden", isDeleted: true, modifiedOn: new DateTime(2091, 1, 1), postalCode: "hidden");
             PurgeCache();
 
-            var html = await Html(await Client.GetAsync("/nl/show"));
+            using var scope = Factory.Services.CreateScope();
+            var model = await new Models.Newsletter.NewsletterModel(scope.ServiceProvider.GetRequiredService<IAppDb>(), new UserLocation(null, null))
+                .InitializeAndLoad(CancellationToken.None);
 
-            Assert.That(Regex.Match(html, "<span class=\"btn btn-primary me-2 mb-3\">\\s*(\\d+)").Groups[1].Value, Is.EqualTo("1"));
+            Assert.That(model.GetCalendarDisplayModel().Select(t => t.PostedByEmail), Is.EqualTo(new[] { $"ct-{RunId}-nl-new@example.org" }));
         }
         finally
         {

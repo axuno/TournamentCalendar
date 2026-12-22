@@ -35,9 +35,8 @@ public interface ICalendarRepository
     Task<IReadOnlyList<Tournament>> GetActiveOrDeletedTournaments(DateTime from, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Gets an approved tournament with the same date, country, postal code, surface and number of players.
-    /// For a new tournament (<see cref="Tournament.Id"/> is zero), deleted tournaments are ignored.
-    /// For an existing tournament, deleted tournaments are included, but not the tournament itself.
+    /// Gets another tournament with the same date, country, postal code, surface and number of players,
+    /// which is approved and not deleted.
     /// </summary>
     Task<Tournament?> GetPossibleDuplicate(Tournament tournament, CancellationToken cancellationToken);
 

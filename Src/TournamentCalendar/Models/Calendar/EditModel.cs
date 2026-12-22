@@ -20,6 +20,10 @@ public class EditModel : Tournament, IValidatableObject
 {
     private static readonly PropertyInfo[] TextProperties = Array.FindAll(typeof(Tournament).GetProperties(), p => p.PropertyType == typeof(string));
 
+    private const long UnlimitedPlayingAbility = 99;
+
+    // Posted dates and times which could not be read, by property name. The properties return them, so that validation rejects them.
+    private readonly Dictionary<string, string> _unreadableTexts = [];
     private IAppDb? _appDb;
     // The tournament as stored in the database, or null if the model is not loaded from there
     private Tournament? _storedTournament;
@@ -66,8 +70,32 @@ public class EditModel : Tournament, IValidatableObject
         return string.IsNullOrWhiteSpace(Guid) || LoadTournament(Guid);
     }
 
+    /// <summary>
+    /// Loads the stored values which the form displays, but which are not posted.
+    /// </summary>
+    public void LoadStoredStatus()
+    {
+        var tournament = _appDb!.CalendarRepository.GetTournamentByGuid(Guid);
+        if (tournament == null) return;
+
+        ModifiedOn = tournament.ModifiedOn;
+        ApprovedOn = tournament.ApprovedOn;
+        DeletedOn = tournament.DeletedOn;
+    }
+
     public async Task<bool> TryGetLongitudeLatitude(GoogleConfiguration googleConfig)
     {
+        if (_storedTournament != null)
+        {
+            var isSameAddress = CountryId == _storedTournament.CountryId && PostalCode == _storedTournament.PostalCode &&
+                                City == _storedTournament.City && Street == _storedTournament.Street;
+
+            if (isSameAddress && _storedTournament is { Latitude: not null, Longitude: not null }) return true;
+
+            // The coordinates of the old address are wrong for the new one. If the request fails, it is repeated with the next save.
+            if (!isSameAddress) Latitude = Longitude = null;
+        }
+
         try
         {
             // try to get longitude and latitude by Google Maps API
@@ -98,19 +126,12 @@ public class EditModel : Tournament, IValidatableObject
     {
         get
         {
-            return DateFrom.ToShortDateString();
+            return _unreadableTexts.GetValueOrDefault(nameof(DateFromText)) ?? DateFrom.ToShortDateString();
         }
         set
         {
-            if (DateTime.TryParse(value, out var date))
-                DateFrom = date.Date + DateFrom.TimeOfDay;
-            else
-            {
-                throw new InvalidOperationException("Date is invalid");
-            }
-
-            if (TimeSpan.TryParse(TimeFrom, out var time))
-                DateFrom = DateFrom.Date + time;
+            if (TryReadDate(value, nameof(DateFromText), out var date))
+                DateFrom = date + DateFrom.TimeOfDay;
         }
     }
 
@@ -121,19 +142,12 @@ public class EditModel : Tournament, IValidatableObject
     {
         get
         {
-            return DateTo.ToShortDateString();
+            return _unreadableTexts.GetValueOrDefault(nameof(DateToText)) ?? DateTo.ToShortDateString();
         }
         set
         {
-            if (DateTime.TryParse(value, out var date))
-                DateTo = date.Date + DateTo.TimeOfDay;
-            else
-            {
-                throw new InvalidOperationException("Date is invalid");
-            }
-
-            if (TimeSpan.TryParse(TimeTo, out var time))
-                DateTo = DateTo.Date + time;
+            if (TryReadDate(value, nameof(DateToText), out var date))
+                DateTo = date + DateTo.TimeOfDay;
         }
     }
 
@@ -144,16 +158,12 @@ public class EditModel : Tournament, IValidatableObject
     {
         get
         {
-            return DateFrom.ToShortTimeString();
+            return _unreadableTexts.GetValueOrDefault(nameof(TimeFrom)) ?? DateFrom.ToShortTimeString();
         }
         set
         {
-            if (TimeSpan.TryParse(value, out var time))
+            if (TryReadTime(value, nameof(TimeFrom), out var time))
                 DateFrom = DateFrom.Date + time;
-            else
-            {
-                throw new InvalidOperationException("Date is invalid");
-            }
         }
     }
 
@@ -164,11 +174,11 @@ public class EditModel : Tournament, IValidatableObject
     {
         get
         {
-            return DateTo.ToShortTimeString();
+            return _unreadableTexts.GetValueOrDefault(nameof(TimeTo)) ?? DateTo.ToShortTimeString();
         }
         set
         {
-            if (TimeSpan.TryParse(value, out var time))
+            if (TryReadTime(value, nameof(TimeTo), out var time))
                 DateTo = DateTo.Date + time;
         }
     }
@@ -177,17 +187,37 @@ public class EditModel : Tournament, IValidatableObject
     {
         get
         {
-            return ClosingDate.ToShortDateString();
+            return _unreadableTexts.GetValueOrDefault(nameof(ClosingDateText)) ?? ClosingDate.ToShortDateString();
         }
         set
         {
-            if (DateTime.TryParse(value, out var date))
-                ClosingDate = date.Date;
-            else
-            {
-                throw new InvalidOperationException("Date is invalid");
-            }
+            if (TryReadDate(value, nameof(ClosingDateText), out var date))
+                ClosingDate = date;
         }
+    }
+
+    private bool TryReadDate(string? value, string propertyName, out DateTime date)
+    {
+        var isReadable = DateTime.TryParse(value, out date);
+        date = date.Date;
+        RememberUnreadableText(value, propertyName, isReadable);
+        return isReadable;
+    }
+
+    private bool TryReadTime(string? value, string propertyName, out TimeSpan time)
+    {
+        // A number without colon would be read as days
+        var isReadable = TimeSpan.TryParse(value, out time) && time >= TimeSpan.Zero && time < TimeSpan.FromDays(1);
+        RememberUnreadableText(value, propertyName, isReadable);
+        return isReadable;
+    }
+
+    private void RememberUnreadableText(string? value, string propertyName, bool isReadable)
+    {
+        if (isReadable)
+            _unreadableTexts.Remove(propertyName);
+        else
+            _unreadableTexts[propertyName] = value ?? string.Empty;
     }
 
     public int? MinMaxFemale
@@ -257,15 +287,16 @@ public class EditModel : Tournament, IValidatableObject
         }
         set
         {
-            // When submitted from the form, it's always approved
-            base.ApprovedOn ??= DateTime.Now;
-
             if (IsNew)
             {
+                // Without approval, the link in the email must be used
+                base.ApprovedOn = value ? DateTime.Now : null;
                 base.DeletedOn = null;
             }
             else
             {
+                // The form can only be opened with the link in the email, so it's always approved
+                base.ApprovedOn ??= DateTime.Now;
                 // Set deletion date, if tournament shall not be displayed
                 base.DeletedOn = value ? null : DateTime.Now;
             }
@@ -348,9 +379,8 @@ public class EditModel : Tournament, IValidatableObject
             (DateFrom, DateTo) = (DateTo, DateFrom);
         }
 
-        // index is in ascending order - swap from/to if necessary
-        var playingAbility = GetPlayingAbilityList().Select(pa => pa.Text).ToArray();
-        if (Array.IndexOf(playingAbility, PlayingAbilityFrom) > Array.IndexOf(playingAbility, PlayingAbilityTo))
+        // swap from/to playing ability if necessary, but "unlimited to X" is not the same as "X to unlimited"
+        if (PlayingAbilityFrom != UnlimitedPlayingAbility && PlayingAbilityFrom > PlayingAbilityTo)
         {
             (PlayingAbilityFrom, PlayingAbilityTo) = (PlayingAbilityTo, PlayingAbilityFrom);
         }
@@ -432,12 +462,14 @@ public class EditModel : Tournament, IValidatableObject
         [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Special { get; set; }
 
+        [ValidateDateFormat]
         [ValidateDate]
         [DisplayFormat(ApplyFormatInEditMode = true, DataFormatString = "{0:d}")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
         [Display(Name="Datum von")]
         public string? DateFromText { get; set; }
 
+        [ValidateDateFormat]
         [ValidateDate]
         [DisplayFormat(ApplyFormatInEditMode = true, DataFormatString = "{0:d}")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
@@ -610,6 +642,27 @@ public sealed class ValidateDateAttribute : RangeAttribute
     {
         ErrorMessage = "'{0}' muss mind. 2 Tage, max. 1 Jahr in der Zukunft liegen";
     }
+
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+    {
+        // Reported by the ValidateDateFormatAttribute, because MVC uses the same message for all errors of a RangeAttribute
+        if (value is string text && !DateTime.TryParse(text, out _))
+            return null;
+
+        return base.IsValid(value, validationContext);
+    }
+}
+
+[AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
+public sealed class ValidateDateFormatAttribute : ValidationAttribute
+{
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
+    {
+        // Missing values are reported by the RequiredAttribute
+        return string.IsNullOrWhiteSpace(value as string) || DateTime.TryParse(value as string, out _)
+            ? null
+            : new ValidationResult($"'{validationContext.DisplayName}' hat ungültiges Format");
+    }
 }
 
 [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, AllowMultiple = false, Inherited = true)]
@@ -624,12 +677,13 @@ public sealed class ValidateClosingDateAttribute : ValidationAttribute
 
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
-        if (value == null)
-            return new ValidationResult(validationContext + " ist erforderlich");
+        // Missing values are reported by the RequiredAttribute
+        if (string.IsNullOrWhiteSpace(value as string))
+            return null;
 
         if (!DateTime.TryParse(value as string, out var closingDate))
         {
-            return new ValidationResult(validationContext + " hat ungültiges Format");
+            return new ValidationResult($"'{validationContext.DisplayName}' hat ungültiges Format");
         }
 			
         // then the other property
@@ -643,10 +697,10 @@ public sealed class ValidateClosingDateAttribute : ValidationAttribute
         if (((EditModel)validationContext.ObjectInstance).ClosingDateText.GetType() != property.PropertyType)
             return new ValidationResult(string.Format("The types of {0} and {1} must be the same", validationContext.DisplayName, _otherDateFieldname));
 
-        // get the other value
+        // get the other value. If it is unreadable, this is reported for the other field
         if (!DateTime.TryParse(property.GetValue(validationContext.ObjectInstance, null) as string, out var otherDate))
         {
-            return new ValidationResult($"'{_otherDateFieldname}' hat ungültiges Format");
+            otherDate = DateTime.MaxValue;
         }
 
         return closingDate >= DateTime.Now.Date.AddDays(1) && closingDate.Date < otherDate.Date

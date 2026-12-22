@@ -304,9 +304,9 @@ public class RepositoryInterfaceTests
         }
     }
 
-    [TestCase(false, true)]
-    [TestCase(true, false)]
-    public async Task Calendar_GetPossibleDuplicate_IgnoresDeletedOnlyForNewTournament(bool isDeleted, bool isFoundForNew)
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Calendar_GetPossibleDuplicate_IgnoresDeletedAndItself(bool isDeleted)
     {
         var repository = _appDb.CalendarRepository;
         var stored = CreateTournament(true);
@@ -316,10 +316,11 @@ public class RepositoryInterfaceTests
         {
             Assert.That(await repository.Save(stored, CancellationToken.None), Is.True);
 
+            var expected = isDeleted ? (long?) null : stored.Id;
             var other = CreateTournament(true);
-            Assert.That((await repository.GetPossibleDuplicate(other, CancellationToken.None))?.Id, Is.EqualTo(isFoundForNew ? stored.Id : (long?) null));
+            Assert.That((await repository.GetPossibleDuplicate(other, CancellationToken.None))?.Id, Is.EqualTo(expected), "New tournament");
             other.Id = -1;
-            Assert.That((await repository.GetPossibleDuplicate(other, CancellationToken.None))?.Id, Is.EqualTo(stored.Id));
+            Assert.That((await repository.GetPossibleDuplicate(other, CancellationToken.None))?.Id, Is.EqualTo(expected), "Existing tournament");
             Assert.That(await repository.GetPossibleDuplicate(stored, CancellationToken.None), Is.Null);
         }
         finally

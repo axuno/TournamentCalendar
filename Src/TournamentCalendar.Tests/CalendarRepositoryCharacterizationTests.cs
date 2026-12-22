@@ -337,19 +337,16 @@ public class CalendarRepositoryCharacterizationTests
         Assert.That(duplicate, Is.Null);
     }
 
-    /// <summary>
-    /// For a saved entry the duplicate check excludes its own Guid but does not filter on DeletedOn,
-    /// so an approved, deleted twin is returned. New entries filter deleted rows out. Parity must keep both branches.
-    /// </summary>
-    [Test]
-    public async Task GetPossibleDuplicate_ExistingEntry_ReturnsDeletedTwinButNotItself()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task GetPossibleDuplicate_ExistingEntry_ReturnsTwinUnlessDeleted(bool isDeleted)
     {
         var existing = await SaveAsync(NewEntry(ActiveFrom, approved: true, deleted: false));
-        var deletedTwin = await SaveAsync(NewEntry(ActiveFrom, approved: true, deleted: true, postalCode: existing.PostalCode));
+        var twin = await SaveAsync(NewEntry(ActiveFrom, approved: true, deleted: isDeleted, postalCode: existing.PostalCode));
 
         var duplicate = await _repository.GetPossibleDuplicate(existing, CancellationToken.None);
 
-        Assert.That(duplicate?.Id, Is.EqualTo(deletedTwin.Id));
+        Assert.That(duplicate?.Id, Is.EqualTo(isDeleted ? null : twin.Id));
     }
 
     [Test]
