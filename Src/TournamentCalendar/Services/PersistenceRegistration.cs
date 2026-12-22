@@ -53,6 +53,7 @@ public static class PersistenceRegistration
             return Select(sp, o => o.InfoService) switch
             {
                 PersistenceProvider.LlbGen => new LlbGenInfoServiceRepository(dbContext),
+                PersistenceProvider.Ef => new EfInfoServiceRepository(sp.GetRequiredService<AppDbContext>()),
                 var provider => throw Unsupported(nameof(IInfoServiceRepository), provider)
             };
         });

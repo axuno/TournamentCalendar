@@ -24,6 +24,8 @@ public class AppDbContext : Microsoft.EntityFrameworkCore.DbContext
 
     public DbSet<SentNewsletter> SentNewsletters => Set<SentNewsletter>();
 
+    public DbSet<InfoServiceEntry> InfoServiceEntries => Set<InfoServiceEntry>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

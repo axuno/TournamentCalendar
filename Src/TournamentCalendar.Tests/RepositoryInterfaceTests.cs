@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using NUnit.Framework;
 using SD.LLBLGen.Pro.ORMSupportClasses;
 using TournamentCalender.Data;
 using TournamentCalendar.Data;
 using TournamentCalendar.Data.Caching;
+using TournamentCalendar.Data.Ef;
 using TournamentCalendar.Data.LlbGen;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Domain.Repositories;
@@ -50,9 +52,17 @@ public class RepositoryInterfaceTests
         Assert.That(_appDb.CalendarRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICalendarRepository>()));
         Assert.That(_appDb.CountriesRepository, Is.TypeOf<CachingCountriesRepository>());
         Assert.That(_appDb.CountriesRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICountriesRepository>()));
-        Assert.That(_appDb.InfoServiceRepository, Is.TypeOf<LlbGenInfoServiceRepository>());
+        var infoServiceProvider = _scope.ServiceProvider.GetRequiredService<IOptions<PersistenceOptions>>().Value.InfoService;
+        var expectedInfoServiceType = infoServiceProvider == PersistenceProvider.Ef
+            ? typeof(EfInfoServiceRepository)
+            : typeof(LlbGenInfoServiceRepository);
+        Assert.That(_appDb.InfoServiceRepository, Is.TypeOf(expectedInfoServiceType));
         Assert.That(_appDb.InfoServiceRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<IInfoServiceRepository>()));
-        Assert.That(_appDb.SentNewsletterRepository, Is.TypeOf<LlbGenSentNewsletterRepository>());
+        var sentNewsletterProvider = _scope.ServiceProvider.GetRequiredService<IOptions<PersistenceOptions>>().Value.SentNewsletter;
+        var expectedSentNewsletterType = sentNewsletterProvider == PersistenceProvider.Ef
+            ? typeof(EfSentNewsletterRepository)
+            : typeof(LlbGenSentNewsletterRepository);
+        Assert.That(_appDb.SentNewsletterRepository, Is.TypeOf(expectedSentNewsletterType));
         Assert.That(_appDb.SentNewsletterRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ISentNewsletterRepository>()));
     }
 
