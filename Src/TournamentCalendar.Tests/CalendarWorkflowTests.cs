@@ -29,9 +29,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     [TearDown]
     public async Task DeleteTestRows()
     {
-        using var da = DbContext.GetNewAdapter();
-        da.DeleteEntitiesDirectly(typeof(CalendarEntity),
-            new RelationPredicateBucket(new FieldLikePredicate(CalendarFields.PostedByEmail, null, $"ct-{RunId}-%")));
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
         await PurgeCache();
     }
 

@@ -12,7 +12,7 @@ namespace TournamentCalendar.Tests;
 /// Records the current LLBLGen behavior of the shared <see cref="GenericRepository"/> methods.
 /// <see cref="InfoServiceEntity"/> is used as the test table, because it has a unique Guid and a nullable ConfirmedOn date.
 /// Test rows use GUIDs and e-mail addresses with the prefix "ct-" and the domain "example.invalid".
-/// Every inserted row is deleted again in <see cref="TearDown"/>.
+/// Test rows are purged by the "ct-" prefix in <see cref="TearDown"/>.
 /// </summary>
 [TestFixture]
 public class GenericRepositoryCharacterizationTests
@@ -21,7 +21,6 @@ public class GenericRepositoryCharacterizationTests
     private IDbContext _dbContext = null!;
     private GenericRepository _genericRepository = null!;
     private InfoServiceRepository _infoServiceRepository = null!;
-    private readonly List<InfoServiceEntity> _inserted = new();
 
     [OneTimeSetUp]
     public void GlobalSetup()
@@ -41,11 +40,7 @@ public class GenericRepositoryCharacterizationTests
     [TearDown]
     public async Task TearDown()
     {
-        foreach (var entity in _inserted)
-        {
-            await _genericRepository.Delete(entity, CancellationToken.None);
-        }
-        _inserted.Clear();
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
     }
 
     private static InfoServiceEntity NewEntity(DateTime? confirmedOn = null)
@@ -73,7 +68,6 @@ public class GenericRepositoryCharacterizationTests
 
     private async Task<InfoServiceEntity> InsertAsync(InfoServiceEntity entity, bool refetchAfterSave = true)
     {
-        _inserted.Add(entity);
         var saved = await _genericRepository.Save(entity, refetchAfterSave, CancellationToken.None);
         Assert.That(saved, Is.True, "Test setup: insert of InfoService failed");
         return entity;
@@ -143,7 +137,6 @@ public class GenericRepositoryCharacterizationTests
         await InsertAsync(entity);
 
         var deleted = await _genericRepository.Delete(entity, CancellationToken.None);
-        _inserted.Remove(entity);
 
         Assert.That(deleted, Is.True);
         Assert.That(_infoServiceRepository.GetIdForGuid(guid), Is.Zero);

@@ -1,12 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
-using SD.LLBLGen.Pro.ORMSupportClasses;
 using TournamentCalendar.Data;
 using TournamentCalendar.Data.LlbGen;
 using TournamentCalendar.Domain.Models;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Tests;
 
@@ -20,7 +17,6 @@ public class CachingRepositoryTests
     private TournamentAppFactory _factory = null!;
     private IServiceScope _scope = null!;
     private IAppDb _appDb = null!;
-    private readonly List<string> _insertedGuids = new();
 
     [OneTimeSetUp]
     public void GlobalSetup()
@@ -40,14 +36,7 @@ public class CachingRepositoryTests
     [TearDown]
     public async Task TearDown()
     {
-        using (var da = _appDb.DbContext.GetNewAdapter())
-        {
-            foreach (var guid in _insertedGuids)
-            {
-                da.DeleteEntitiesDirectly(typeof(CalendarEntity), new RelationPredicateBucket(CalendarFields.Guid == guid));
-            }
-        }
-        _insertedGuids.Clear();
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
         await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
 
@@ -59,7 +48,7 @@ public class CachingRepositoryTests
         DateTo = new DateTime(2099, 3, 2, 18, 0, 0),
         ClosingDate = new DateTime(2099, 2, 1, 0, 0, 0),
         CountryId = "AT",
-        PostalCode = "ct" + Guid.NewGuid().ToString("N")[..8],
+        PostalCode = "ct-" + Guid.NewGuid().ToString("N")[..7],
         NumOfTeams = 8,
         NumPlayersMale = 1,
         NumPlayersFemale = 1,
@@ -79,7 +68,6 @@ public class CachingRepositoryTests
         var decorator = _appDb.CalendarRepository;
         var raw = new LlbGenCalendarRepository(_appDb.DbContext);
         var tournament = NewActiveTournament();
-        _insertedGuids.Add(tournament.Guid);
 
         // Fill the cache, then write around it: no purge happens on the raw repository
         var before = await decorator.GetActiveTournaments(CancellationToken.None);

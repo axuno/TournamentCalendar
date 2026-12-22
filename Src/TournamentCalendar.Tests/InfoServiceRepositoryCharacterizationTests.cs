@@ -8,16 +8,15 @@ namespace TournamentCalendar.Tests;
 
 /// <summary>
 /// Records the current LLBLGen behavior of <see cref="InfoServiceRepository"/>.
-/// Test rows use GUIDs and e-mail addresses with the prefix "ct-" and the domain "example.invalid".
+/// Test rows use e-mail addresses with the prefix "ct-" and the domain "example.invalid"; their GUIDs are plain hex.
 /// Existing subscriber rows are never read into test output and never modified.
-/// Every inserted row is deleted again in <see cref="TearDown"/>.
+/// Test rows are purged by the "ct-" e-mail prefix in <see cref="TearDown"/>.
 /// </summary>
 [TestFixture]
 public class InfoServiceRepositoryCharacterizationTests
 {
     private TournamentAppFactory _factory = null!;
     private InfoServiceRepository _repository = null!;
-    private readonly List<InfoServiceEntity> _inserted = new();
 
     [OneTimeSetUp]
     public void GlobalSetup()
@@ -36,11 +35,7 @@ public class InfoServiceRepositoryCharacterizationTests
     [TearDown]
     public async Task TearDown()
     {
-        foreach (var entity in _inserted)
-        {
-            await _repository.Delete(entity, CancellationToken.None);
-        }
-        _inserted.Clear();
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
     }
 
     private async Task<InfoServiceEntity> InsertAsync(string email, DateTime? confirmedOn = null)
@@ -67,7 +62,6 @@ public class InfoServiceRepositoryCharacterizationTests
         };
         var saved = await _repository.Save(entity, true, CancellationToken.None);
         Assert.That(saved, Is.True, "Test setup: insert of InfoService failed");
-        _inserted.Add(entity);
         return entity;
     }
 

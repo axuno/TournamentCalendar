@@ -28,6 +28,8 @@ public static class PersistenceRegistration
             {
                 PersistenceProvider.LlbGen => new CachingCalendarRepository(
                     new LlbGenCalendarRepository(dbContext), sp.GetRequiredService<HybridCache>()),
+                PersistenceProvider.Ef => new CachingCalendarRepository(
+                    new EfCalendarRepository(sp.GetRequiredService<AppDbContext>()), sp.GetRequiredService<HybridCache>()),
                 var provider => throw Unsupported(nameof(ICalendarRepository), provider)
             };
         });

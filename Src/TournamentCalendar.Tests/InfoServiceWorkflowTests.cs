@@ -19,11 +19,9 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
     private static readonly DateTime LongAgo = new(2020, 2, 3, 4, 5, 6);
 
     [TearDown]
-    public void DeleteTestRows()
+    public async Task DeleteTestRows()
     {
-        using var da = DbContext.GetNewAdapter();
-        da.DeleteEntitiesDirectly(typeof(InfoServiceEntity), 
-            new RelationPredicateBucket(new FieldLikePredicate(InfoServiceFields.Email, null, $"ct-{RunId}-%")));
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
     }
 
     #region *** Register ***

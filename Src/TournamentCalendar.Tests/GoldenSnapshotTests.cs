@@ -58,6 +58,13 @@ public class GoldenSnapshotTests
         _factory.Dispose();
     }
 
+    [TearDown]
+    public async Task TearDown()
+    {
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
+        await CalendarCachePurge.PurgeAsync(_factory.Services);
+    }
+
     [Test]
     public async Task CountriesList_ForThreeIds_MatchesGolden()
     {

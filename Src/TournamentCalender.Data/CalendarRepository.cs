@@ -141,7 +141,7 @@ public class CalendarRepository
                      tc.PostalCode == entry.PostalCode &&
                      tc.Surface == entry.Surface && tc.NumPlayersMale == entry.NumPlayersMale &&
                      tc.NumPlayersFemale == entry.NumPlayersFemale && tc.ApprovedOn.HasValue &&
-                     !tc.DeletedOn.HasValue && tc.Guid != entry.Guid)
+                     !tc.DeletedOn.HasValue && tc.Id != entry.Id)
                 select tc).WithPath(
                 new PathEdge<SurfaceEntity>(CalendarEntity.PrefetchPathTournamentSurface))
             .ExecuteAsync<ICollection<CalendarEntity>>(cancellationToken)).FirstOrDefault();

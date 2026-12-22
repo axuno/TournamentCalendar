@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TournamentCalendar.Data.Ef.Entities;
 using TournamentCalendar.Domain.Models;
 
 namespace TournamentCalendar.Data.Ef;
@@ -14,6 +15,12 @@ public class AppDbContext : Microsoft.EntityFrameworkCore.DbContext
     }
 
     public DbSet<Country> Countries => Set<Country>();
+
+    public DbSet<CalendarEntry> CalendarEntries => Set<CalendarEntry>();
+
+    public DbSet<TournamentSurface> Surfaces => Set<TournamentSurface>();
+
+    public DbSet<PlayingAbility> PlayingAbilities => Set<PlayingAbility>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

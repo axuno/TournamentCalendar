@@ -59,6 +59,7 @@ public class LlbGenCalendarRepository : ICalendarRepository
         var entry = new CalendarEntity
         {
             IsNew = tournament.Id == 0,
+            Id = tournament.Id,
             Guid = tournament.Guid,
             DateFrom = tournament.DateFrom,
             CountryId = tournament.CountryId,

@@ -11,8 +11,8 @@ namespace TournamentCalendar.Tests;
 
 /// <summary>
 /// Records the current LLBLGen behavior of <see cref="CalendarRepository"/>.
-/// Test rows have GUIDs prefixed "ct-", postal codes prefixed "ct", and dates in 2099 (active) or 2000/2098 (inactive).
-/// Each test row is deleted in <see cref="TearDown"/>, and the calendar result cache is purged afterwards.
+/// Test rows have GUIDs and postal codes prefixed "ct-", and dates in 2099 (active) or 2000/2098 (inactive).
+/// Test rows are purged by the "ct-" prefix in <see cref="TearDown"/>, and the calendar result cache is purged afterwards.
 /// </summary>
 [TestFixture]
 public class CalendarRepositoryCharacterizationTests
@@ -24,7 +24,6 @@ public class CalendarRepositoryCharacterizationTests
     private CalendarRepository _repository = null!;
     private long _surfaceId;
     private long _strength;
-    private readonly List<CalendarEntity> _inserted = new();
 
     [OneTimeSetUp]
     public void GlobalSetup()
@@ -48,14 +47,7 @@ public class CalendarRepositoryCharacterizationTests
     [TearDown]
     public async Task TearDown()
     {
-        using (var da = _dbContext.GetNewAdapter())
-        {
-            foreach (var entity in _inserted)
-            {
-                await da.DeleteEntityAsync(entity, CancellationToken.None);
-            }
-        }
-        _inserted.Clear();
+        await TestRowPurge.DeleteRowsWithPrefixAsync(TestRowPurge.CtPrefix);
         await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
 
@@ -70,7 +62,7 @@ public class CalendarRepositoryCharacterizationTests
             DateTo = dateFrom.AddDays(1),
             ClosingDate = dateFrom.AddDays(-7),
             CountryId = "AD",
-            PostalCode = postalCode ?? $"ct{Guid.NewGuid():N}"[..10],
+            PostalCode = postalCode ?? $"ct-{Guid.NewGuid():N}"[..10],
             NumOfTeams = 8,
             NumPlayersMale = 6,
             NumPlayersFemale = 6,
@@ -90,7 +82,6 @@ public class CalendarRepositoryCharacterizationTests
 
     private async Task<CalendarEntity> SaveAsync(CalendarEntity entity)
     {
-        _inserted.Add(entity);
         var saved = await _repository.Save(entity, true, CancellationToken.None);
         Assert.That(saved, Is.True, "Test setup: Save of Calendar entry failed");
         return entity;
