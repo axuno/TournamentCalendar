@@ -57,7 +57,8 @@ public class DbContext : IDbContext
             // see docs: https://www.llblgen.com/Documentation/5.9/LLBLGen%20Pro%20RTF/Using%20the%20generated%20code/gencode_resultsetcaching.htm
             // if connection string exists, the method simply returns without creating a new cache
             // ** Note ** The connection string must be EXACTLY as it's used for queries.
-            CacheController.RegisterCache(ConnectionString, new ResultsetCache(TimeSpan.FromDays(1).Seconds));
+            // The constructor argument is the purge interval in seconds. Entry lifetime is set per query via CacheDuration.
+            CacheController.RegisterCache(ConnectionString, new ResultsetCache((int)TimeSpan.FromDays(1).TotalSeconds));
 
             return new DataAccessAdapter(ConnectionString)
             {

@@ -1,0 +1,8 @@
+{
+  "Guid": "ct-golden-subscriber",
+  "Email": "ct-golden@example.invalid",
+  "Gender": "F",
+  "FirstName": "Golden",
+  "LastName": "Fixture",
+  "ConfirmedOn": "2099-01-02T09:00:00"
+}

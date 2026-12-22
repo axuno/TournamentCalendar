@@ -1,0 +1,17 @@
+[
+  {
+    "Id": "AD",
+    "Name": "Andorra",
+    "Iso3": "AND"
+  },
+  {
+    "Id": "AE",
+    "Name": "Vereinigte Arabische Emirate",
+    "Iso3": "ARE"
+  },
+  {
+    "Id": "AF",
+    "Name": "Afghanistan",
+    "Iso3": "AFG"
+  }
+]

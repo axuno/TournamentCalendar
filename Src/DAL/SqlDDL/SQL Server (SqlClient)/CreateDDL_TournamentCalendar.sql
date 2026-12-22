@@ -25,29 +25,11 @@ USE TournamentCalendar
 GO
 
 --
--- Definition for user app :
---
-
-CREATE USER app
-  FOR LOGIN []
-  WITH DEFAULT_SCHEMA = app
-GO
-
---
--- Definition for user bietsch :
---
-
-CREATE USER bietsch
-  FOR LOGIN []
-  WITH DEFAULT_SCHEMA = dbo
-GO
-
---
 -- Definition for schema app :
 --
 
 CREATE SCHEMA app
-  AUTHORIZATION [app]
+  AUTHORIZATION [dbo]
 GO
 
 --
@@ -132,7 +114,7 @@ CREATE TABLE dbo.Calendar (
   PlayingAbilityTo bigint NOT NULL,
   EntryFee decimal(5, 2) NOT NULL,
   Bond decimal(5, 2) NOT NULL,
-  Info nvarchar(1024) COLLATE Latin1_General_CI_AS CONSTRAINT DF_Calendar_Info DEFAULT '' NULL,
+  Info nvarchar(2048) COLLATE Latin1_General_CI_AS CONSTRAINT DF_Calendar_Info DEFAULT '' NULL,
   Organizer nvarchar(255) COLLATE Latin1_General_CI_AS CONSTRAINT DF_Calendar_Organizer DEFAULT '' NULL,
   ContactAddress nvarchar(1024) COLLATE Latin1_General_CI_AS CONSTRAINT DF_Calendar_ContactAddress DEFAULT '' NULL,
   Email nvarchar(255) COLLATE Latin1_General_CI_AS CONSTRAINT DF_Calendar_Email DEFAULT '' NULL,
@@ -161,13 +143,10 @@ GO
 
 CREATE TABLE dbo.InfoService (
   Id int IDENTITY(1, 1) NOT NULL,
-  TeamName nvarchar(255) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_TeamName DEFAULT '' NOT NULL,
-  ClubName nvarchar(255) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_ClubName DEFAULT '' NOT NULL,
   Gender nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_Gender DEFAULT '' NOT NULL,
   Title nvarchar(30) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_Title DEFAULT '' NOT NULL,
   FirstName nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_FirstName DEFAULT '' NOT NULL,
   LastName nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_LastName DEFAULT '' NOT NULL,
-  Nickname nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_Nickname DEFAULT '' NOT NULL,
   CountryId nvarchar(2) COLLATE Latin1_General_CI_AS NULL,
   ZipCode nvarchar(6) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_ZipCode DEFAULT '' NOT NULL,
   City nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_City DEFAULT '' NOT NULL,
@@ -177,13 +156,12 @@ CREATE TABLE dbo.InfoService (
   MaxDistance int NULL,
   Email nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_Email DEFAULT '' NOT NULL,
   UserName nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_UserName DEFAULT '' NOT NULL,
-  UserPassword nvarchar(10) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_UserPassword DEFAULT '' NOT NULL,
+  UserPassword nvarchar(50) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_UserPassword DEFAULT '' NOT NULL,
   Guid nvarchar(64) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_Guid DEFAULT '' NULL,
   Comments nvarchar(255) COLLATE Latin1_General_CI_AS CONSTRAINT DF_InfoService_Comments DEFAULT '' NOT NULL,
   SubscribedOn datetime NOT NULL,
   ModifiedOn datetime NOT NULL,
   ConfirmedOn datetime NULL,
-  UnSubscribedOn datetime NULL,
   CONSTRAINT PK_c4d440042eb8dfdd13c5e7200d0 PRIMARY KEY CLUSTERED (Id)
     WITH (
       PAD_INDEX = OFF, IGNORE_DUP_KEY = OFF, STATISTICS_NORECOMPUTE = OFF,
@@ -346,15 +324,4 @@ ADD CONSTRAINT FK_f41ddf54294b7d713f434223d67 FOREIGN KEY (CountryId)
   ON DELETE NO ACTION
 GO
 
---
--- Role Membership
---
-
-ALTER ROLE db_owner
-  ADD MEMBER app
-GO
-
-ALTER ROLE db_owner
-  ADD MEMBER bietsch
-GO
 
