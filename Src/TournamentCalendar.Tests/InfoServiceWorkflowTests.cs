@@ -1,18 +1,7 @@
-using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Text.RegularExpressions;
-using Axuno.Web;
-using MailMergeLib;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.Session;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
 using SD.LLBLGen.Pro.ORMSupportClasses;
-using TournamentCalendar.Data;
 using TournamentCalendar.Services;
 using TournamentCalendarDAL.EntityClasses;
 using TournamentCalendarDAL.HelperClasses;
@@ -22,77 +11,19 @@ namespace TournamentCalendar.Tests;
 /// <summary>
 /// Records the behavior of the Volley-News workflow (register, change, approve, unsubscribe) from HTTP request to
 /// database row. The tests do not use the types which are subject to the migration away from LLBLGen Pro.
-/// Mails are written to a temporary directory, and requests to the geocoding service never leave the machine.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
-public class InfoServiceWorkflowTests
+public class InfoServiceWorkflowTests : WorkflowTestBase
 {
-    private const string CaptchaText = "42";
     private static readonly DateTime LongAgo = new(2020, 2, 3, 4, 5, 6);
 
-    private readonly string _runId = Guid.NewGuid().ToString("N")[..8];
-    private readonly BlockingProxy _proxy = new();
-    private IWebProxy _originalProxy = null!;
-    private string _mailDirectory = null!;
-    private WebApplicationFactory<Program> _factory = null!;
-    private IDbContext _dbContext = null!;
-    private HttpClient _client = null!;
-
-    [OneTimeSetUp]
-    public void GlobalSetup()
-    {
-        _originalProxy = HttpClient.DefaultProxy;
-        HttpClient.DefaultProxy = _proxy;
-
-        _mailDirectory = Path.Combine(Path.GetTempPath(), $"tc-mail-{_runId}");
-        Directory.CreateDirectory(_mailDirectory);
-
-        _factory = new TournamentAppFactory(Environments.Development).WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services =>
-            {
-                services.AddAntiforgery(t =>
-                {
-                    t.Cookie.Name = AntiForgeryTokenExtractor.AntiForgeryCookieName;
-                    t.FormFieldName = AntiForgeryTokenExtractor.AntiForgeryFieldName;
-                });
-                services.AddSingleton<ISessionStore, SolvedCaptchaSessionStore>();
-                services.PostConfigure<MailMergeServiceConfig>(config =>
-                {
-                    foreach (var smtpClient in config.Settings.SenderConfig.SmtpClientConfig)
-                    {
-                        smtpClient.MessageOutput = MessageOutput.Directory;
-                        smtpClient.MailOutputDirectory = _mailDirectory;
-                    }
-                });
-            }));
-        _dbContext = _factory.Services.GetRequiredService<IDbContext>();
-    }
-
-    [OneTimeTearDown]
-    public void GlobalTeardown()
-    {
-        HttpClient.DefaultProxy = _originalProxy;
-        _proxy.Dispose();
-        _factory.Dispose();
-        Directory.Delete(_mailDirectory, true);
-    }
-
-    [SetUp]
-    public void SetUp()
-    {
-        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        _proxy.RequestedHosts.Clear();
-        foreach (var file in Directory.GetFiles(_mailDirectory)) File.Delete(file);
-    }
-
     [TearDown]
-    public void TearDown()
+    public void DeleteTestRows()
     {
-        _client.Dispose();
-        using var da = _dbContext.GetNewAdapter();
+        using var da = DbContext.GetNewAdapter();
         da.DeleteEntitiesDirectly(typeof(InfoServiceEntity), 
-            new RelationPredicateBucket(new FieldLikePredicate(InfoServiceFields.Email, null, $"ct-{_runId}-%")));
+            new RelationPredicateBucket(new FieldLikePredicate(InfoServiceFields.Email, null, $"ct-{RunId}-%")));
     }
 
     #region *** Register ***
@@ -112,7 +43,7 @@ public class InfoServiceWorkflowTests
         Assert.That(row.ModifiedOn, Is.EqualTo(row.SubscribedOn));
         Assert.That(new[] { row.Title, row.Comments, row.UserName, row.UserPassword }, Has.All.EqualTo(string.Empty));
         Assert.That(html, Does.Contain("gespeichert. Vielen Dank").And.Contain($"an {email} geschickt").And.Contain("über den Link in der E-Mail"));
-        Assert.That(_proxy.RequestedHosts, Is.EqualTo(new[] { "maps.googleapis.com" }));
+        Assert.That(Proxy.RequestedHosts, Is.EqualTo(new[] { "maps.googleapis.com" }));
 
         var mail = SingleMail();
         Assert.That(mail, Does.Contain($"Erika Muster <{email}>").Or.Contain($"\"Erika Muster\" <{email}>"));
@@ -144,7 +75,7 @@ public class InfoServiceWorkflowTests
 
         Assert.That(LocationCookie(response), Is.Null, "A location chosen by the visitor is kept");
         Assert.That(Describe(Fetch(email)), Is.EqualTo("f|Erika|Muster|<null>||||lat=|lng=|50"));
-        Assert.That(_proxy.RequestedHosts, Is.Empty);
+        Assert.That(Proxy.RequestedHosts, Is.Empty);
     }
 
     [Test]
@@ -206,7 +137,7 @@ public class InfoServiceWorkflowTests
         Assert.That(InputValue(html, "FirstName"), Is.EqualTo("Erika"));
         Assert.That(InputValue(html, "Email"), Is.EqualTo(email));
         Assert.That(Fetch(email), Is.Null);
-        Assert.That(Directory.GetFiles(_mailDirectory), Is.Empty);
+        Assert.That(Directory.GetFiles(MailDirectory), Is.Empty);
     }
 
     [TestCase("FirstName", 50, "Vorname")]
@@ -301,7 +232,7 @@ public class InfoServiceWorkflowTests
 
         Assert.That(ValidationErrors(html), Has.Length.EqualTo(1));
         Assert.That(html, Does.Not.Contain("noch nicht bestätigt").And.Not.Contain(existing.Guid));
-        Assert.That(Directory.GetFiles(_mailDirectory), Is.Empty);
+        Assert.That(Directory.GetFiles(MailDirectory), Is.Empty);
     }
 
     [Test]
@@ -324,7 +255,7 @@ public class InfoServiceWorkflowTests
     {
         var existing = Insert(Email("show"), confirmedOn: LongAgo);
 
-        var response = await _client.GetAsync($"/volley-news/entry/{existing.Guid}");
+        var response = await Client.GetAsync($"/volley-news/entry/{existing.Guid}");
         var html = await Html(response);
 
         Assert.That(InputValue(html, "Guid"), Is.EqualTo(existing.Guid));
@@ -345,7 +276,7 @@ public class InfoServiceWorkflowTests
     [Test]
     public async Task Register_ShowsEmptyFormWithMaxLengths()
     {
-        var html = await Html(await _client.GetAsync("/volley-news/register"));
+        var html = await Html(await Client.GetAsync("/volley-news/register"));
 
         var maxLengths = new[] { "Email", "FirstName", "LastName", "ZipCode", "City", "Street" }
             .Select(name => Regex.Match(InputTag(html, name), "maxlength=\"(\\d+)\"").Groups[1].Value);
@@ -358,7 +289,7 @@ public class InfoServiceWorkflowTests
     [Test]
     public async Task Entry_UnknownGuid_Redirects()
     {
-        var response = await _client.GetAsync($"/volley-news/entry/{Guid.NewGuid():N}");
+        var response = await Client.GetAsync($"/volley-news/entry/{Guid.NewGuid():N}");
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         Assert.That(response.Headers.Location?.OriginalString, Is.EqualTo("/volley-news"));
@@ -381,7 +312,7 @@ public class InfoServiceWorkflowTests
         Assert.That(row.SubscribedOn, Is.EqualTo(LongAgo));
         Assert.That(row.ModifiedOn, Is.EqualTo(DateTime.Now).Within(1).Minutes);
         Assert.That(new[] { row.Title, row.Comments, row.UserName, row.UserPassword }, Is.EqualTo(new[] { "T", "C", "U", "P" }));
-        Assert.That(_proxy.RequestedHosts, Is.Empty);
+        Assert.That(Proxy.RequestedHosts, Is.Empty);
         Assert.That(html, Does.Contain("als bestätigt").And.Not.Contain("über den Link in der E-Mail"));
         Assert.That(SingleMail(), Does.Contain($"/volley-news/approve/{row.Guid}"));
     }
@@ -401,7 +332,7 @@ public class InfoServiceWorkflowTests
 
         var row = Fetch(existing.Email)!;
         Assert.That(row.Fields[field].CurrentValue, Is.EqualTo(value.Trim()));
-        Assert.That(_proxy.RequestedHosts, Is.EqualTo(isGeocoded ? new[] { "maps.googleapis.com" } : Array.Empty<string>()));
+        Assert.That(Proxy.RequestedHosts, Is.EqualTo(isGeocoded ? new[] { "maps.googleapis.com" } : Array.Empty<string>()));
         // Coordinates are kept, if geocoding fails
         Assert.That((row.Latitude, row.Longitude), Is.EqualTo((48.1, 11.5)));
     }
@@ -417,7 +348,7 @@ public class InfoServiceWorkflowTests
             existing.ZipCode = existing.City = string.Empty;
             existing.CountryId = null;
         }
-        using (var da = _dbContext.GetNewAdapter())
+        using (var da = DbContext.GetNewAdapter())
         {
             Assert.That(da.SaveEntity(existing, true), Is.True, "Test setup: update failed");
         }
@@ -425,7 +356,7 @@ public class InfoServiceWorkflowTests
         await PostEntry(isAddressEntered ? Form(existing) : WithoutAddress(Form(existing)));
 
         Assert.That(Fetch(existing.Email)!.Street, Is.Empty);
-        Assert.That(_proxy.RequestedHosts, Is.Empty);
+        Assert.That(Proxy.RequestedHosts, Is.Empty);
     }
 
     [Test]
@@ -444,7 +375,7 @@ public class InfoServiceWorkflowTests
         Assert.That(SingleMail(), Does.Contain(form["Email"]).And.Contain($"/volley-news/approve/{row.Guid}"));
         Assert.That(Fetch(existing.Email), Is.Null);
 
-        await Html(await _client.GetAsync($"/volley-news/approve/{row.Guid}"));
+        await Html(await Client.GetAsync($"/volley-news/approve/{row.Guid}"));
         Assert.That(Fetch(form["Email"])!.ConfirmedOn, Is.EqualTo(DateTime.Now).Within(1).Minutes);
     }
 
@@ -490,7 +421,7 @@ public class InfoServiceWorkflowTests
         Assert.That(Describe(row), Is.EqualTo("m|Max|Alt|<null>||||lat=|lng=|50"));
         Assert.That(LocationCookie(response), Is.Empty, "The location cookie is removed");
         Assert.That(row.ConfirmedOn, Is.EqualTo(LongAgo));
-        Assert.That(_proxy.RequestedHosts, Is.Empty);
+        Assert.That(Proxy.RequestedHosts, Is.Empty);
     }
 
     [TestCase(10, 50)]
@@ -545,7 +476,7 @@ public class InfoServiceWorkflowTests
 
         Assert.That(InputValue(html, "Guid"), Is.EqualTo(form["Guid"]));
         Assert.That(Fetch(form["Email"]), Is.Null);
-        Assert.That(Directory.GetFiles(_mailDirectory), Is.Empty);
+        Assert.That(Directory.GetFiles(MailDirectory), Is.Empty);
     }
 
     [Test]
@@ -571,7 +502,7 @@ public class InfoServiceWorkflowTests
     {
         var existing = Insert(Email("appr"), confirmedOn: null);
 
-        var html = await Html(await _client.GetAsync($"/volley-news/approve/{existing.Guid}"));
+        var html = await Html(await Client.GetAsync($"/volley-news/approve/{existing.Guid}"));
 
         var row = Fetch(existing.Email)!;
         Assert.That(html, Does.Contain("msg-success").And.Contain("<strong>bestätigt</strong> gespeichert"));
@@ -585,7 +516,7 @@ public class InfoServiceWorkflowTests
     {
         var existing = Insert(Email("appr"), confirmedOn: LongAgo);
 
-        var html = await Html(await _client.GetAsync($"/volley-news/approve/{existing.Guid}"));
+        var html = await Html(await Client.GetAsync($"/volley-news/approve/{existing.Guid}"));
 
         Assert.That(html, Does.Contain("msg-success"));
         Assert.That(Fetch(existing.Email)!.ConfirmedOn, Is.EqualTo(LongAgo));
@@ -594,7 +525,7 @@ public class InfoServiceWorkflowTests
     [Test]
     public async Task Approve_UnknownGuid_ShowsError()
     {
-        var html = await Html(await _client.GetAsync($"/volley-news/approve/{Guid.NewGuid():N}"));
+        var html = await Html(await Client.GetAsync($"/volley-news/approve/{Guid.NewGuid():N}"));
 
         Assert.That(html, Does.Contain("msg-error").And.Contain("nicht zu finden"));
     }
@@ -604,7 +535,7 @@ public class InfoServiceWorkflowTests
     {
         var existing = Insert(Email("unsub"), confirmedOn: LongAgo);
 
-        var html = await Html(await _client.PostAsync("/volley-news/unsubscribe",
+        var html = await Html(await Client.PostAsync("/volley-news/unsubscribe",
             new FormUrlEncodedContent(new Dictionary<string, string> { ["Guid"] = existing.Guid })));
 
         Assert.That(html, Does.Contain("<strong>beendet</strong>"));
@@ -615,7 +546,7 @@ public class InfoServiceWorkflowTests
     [TestCase("does-not-exist")]
     public async Task Unsubscribe_UnknownEntry_ShowsError(string guid)
     {
-        var html = await Html(await _client.PostAsync("/volley-news/unsubscribe",
+        var html = await Html(await Client.PostAsync("/volley-news/unsubscribe",
             new FormUrlEncodedContent(new Dictionary<string, string> { ["Guid"] = guid })));
 
         Assert.That(html, Does.Contain("wurde nicht gefunden"));
@@ -627,7 +558,7 @@ public class InfoServiceWorkflowTests
     {
         var guid = isExisting ? Insert(Email("loc"), confirmedOn: LongAgo).Guid : Guid.NewGuid().ToString("N");
 
-        var response = await _client.GetAsync($"/geolocation/location/{guid}");
+        var response = await Client.GetAsync($"/geolocation/location/{guid}");
 
         Assert.That(LocationCookie(response), Is.EqualTo(expected));
     }
@@ -636,7 +567,7 @@ public class InfoServiceWorkflowTests
 
     #region *** Helpers ***
 
-    private string Email(string name) => $"ct-{_runId}-{name}@example.org";
+    private string Email(string name) => $"ct-{RunId}-{name}@example.org";
 
     private static Dictionary<string, string> Form(string email) => new()
     {
@@ -718,7 +649,7 @@ public class InfoServiceWorkflowTests
             ModifiedOn = LongAgo,
             ConfirmedOn = confirmedOn
         };
-        using var da = _dbContext.GetNewAdapter();
+        using var da = DbContext.GetNewAdapter();
         Assert.That(da.SaveEntity(entity, true), Is.True, "Test setup: insert failed");
         return entity;
     }
@@ -726,7 +657,7 @@ public class InfoServiceWorkflowTests
     private InfoServiceEntity? Fetch(string email)
     {
         var entity = new InfoServiceEntity();
-        using var da = _dbContext.GetNewAdapter();
+        using var da = DbContext.GetNewAdapter();
         return da.FetchEntityUsingUniqueConstraint(entity, new PredicateExpression(InfoServiceFields.Email == email)) ? entity : null;
     }
 
@@ -740,114 +671,18 @@ public class InfoServiceWorkflowTests
     private async Task<HttpResponseMessage> PostEntryRaw(Dictionary<string, string> form)
     {
         // The cookie container of the client returns the antiforgery cookie
-        var (fieldValue, _) = await AntiForgeryTokenExtractor.ExtractAntiForgeryValues(await _client.GetAsync("/volley-news/register"));
-        return await _client.PostAsync("/volley-news/entry", new FormUrlEncodedContent(
+        var (fieldValue, _) = await AntiForgeryTokenExtractor.ExtractAntiForgeryValues(await Client.GetAsync("/volley-news/register"));
+        return await Client.PostAsync("/volley-news/entry", new FormUrlEncodedContent(
             new Dictionary<string, string>(form) { [AntiForgeryTokenExtractor.AntiForgeryFieldName] = fieldValue }));
     }
 
     private async Task<string> PostEntry(Dictionary<string, string> form) => await Html(await PostEntryRaw(form));
-
-    private static async Task<string> Html(HttpResponseMessage response)
-    {
-        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), html);
-        return html;
-    }
-
-    private static string InputTag(string html, string name) => Regex.Match(html, $"<input[^>]*name=\"{name}\"[^>]*>").Value;
-
-    private static string InputValue(string html, string name) => Regex.Match(InputTag(html, name), "value=\"([^\"]*)\"").Groups[1].Value;
-
-    private static string[] ValidationErrors(string html)
-    {
-        return Regex.Matches(html, "<span[^>]*field-validation-error[^>]*>([^<]+)<").Select(m => m.Groups[1].Value).ToArray();
-    }
 
     private static string? LocationCookie(HttpResponseMessage response)
     {
         if (!response.Headers.TryGetValues("Set-Cookie", out var cookies)) return null;
         var cookie = cookies.LastOrDefault(c => c.StartsWith(CookieService.LocationCookieName + "=", StringComparison.Ordinal));
         return cookie is null ? null : Uri.UnescapeDataString(cookie.Split(';')[0].Split('=', 2)[1]);
-    }
-
-    private string SingleMail()
-    {
-        var files = Directory.GetFiles(_mailDirectory);
-        Assert.That(files, Has.Length.EqualTo(1));
-        var message = MimeKit.MimeMessage.Load(files[0]);
-        return message.To + Environment.NewLine + message.TextBody;
-    }
-
-    /// <summary>
-    /// Local proxy server which records the requested hosts and rejects every request.
-    /// Note: <see cref="GetProxy"/> must not throw, because <see cref="HttpClient"/> would then connect directly.
-    /// </summary>
-    private sealed class BlockingProxy : IWebProxy, IDisposable
-    {
-        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-        private readonly Uri _address;
-
-        public BlockingProxy()
-        {
-            _listener.Start();
-            _address = new Uri($"http://127.0.0.1:{((IPEndPoint) _listener.LocalEndpoint).Port}");
-            _ = RejectRequests();
-        }
-
-        public ConcurrentQueue<string> RequestedHosts { get; } = [];
-        public ICredentials? Credentials { get; set; }
-        public Uri GetProxy(Uri destination) => _address;
-        public bool IsBypassed(Uri host) => false;
-        public void Dispose() => _listener.Dispose();
-
-        private async Task RejectRequests()
-        {
-            try
-            {
-                while (true)
-                {
-                    using var client = await _listener.AcceptTcpClientAsync();
-                    using var reader = new StreamReader(client.GetStream());
-                    // First line is e.g. "CONNECT maps.googleapis.com:443 HTTP/1.1"
-                    var requestLine = await reader.ReadLineAsync() ?? string.Empty;
-                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
-                    RequestedHosts.Enqueue(requestLine.Split(' ', ':')[1]);
-                    await client.GetStream().WriteAsync("HTTP/1.1 502 Blocked by test\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
-                }
-            }
-            catch (Exception e) when (e is ObjectDisposedException or SocketException)
-            {
-                // The listener was stopped
-            }
-        }
-    }
-
-    /// <summary>
-    /// Creates sessions where the captcha was already displayed to the user.
-    /// </summary>
-    private sealed class SolvedCaptchaSessionStore : ISessionStore
-    {
-        public ISession Create(string sessionKey, TimeSpan idleTimeout, TimeSpan ioTimeout, Func<bool> tryEstablishSession, bool isNewSessionKey)
-        {
-            var session = new InMemorySession();
-            session.SetString(CaptchaSvgGenerator.CaptchaSessionKeyName, CaptchaText);
-            return session;
-        }
-    }
-
-    private sealed class InMemorySession : ISession
-    {
-        private readonly Dictionary<string, byte[]> _values = [];
-
-        public bool IsAvailable => true;
-        public string Id => "test";
-        public IEnumerable<string> Keys => _values.Keys;
-        public void Clear() => _values.Clear();
-        public Task CommitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task LoadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public void Remove(string key) => _values.Remove(key);
-        public void Set(string key, byte[] value) => _values[key] = value;
-        public bool TryGetValue(string key, out byte[] value) => _values.TryGetValue(key, out value!);
     }
 
     #endregion

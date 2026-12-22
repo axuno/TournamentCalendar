@@ -12,8 +12,7 @@ public interface IAppDb
     /// </summary>
     IDbContext DbContext { get; }
 
-    GenericRepository GenericRepository => new(DbContext);
-    CalendarRepository CalendarRepository => new(DbContext);
+    ICalendarRepository CalendarRepository { get; }
     ICountriesRepository CountriesRepository { get; }
     IInfoServiceRepository InfoServiceRepository { get; }
     ISentNewsletterRepository SentNewsletterRepository { get; }

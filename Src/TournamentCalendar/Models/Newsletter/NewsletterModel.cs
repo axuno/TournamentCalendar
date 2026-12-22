@@ -1,8 +1,6 @@
 ﻿using TournamentCalendar.Data;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Models.Calendar;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 using MailMergeLib;
 using TournamentCalendar.Services;
 
@@ -11,10 +9,10 @@ namespace TournamentCalendar.Models.Newsletter;
 public class NewsletterModel
 {
     private readonly IAppDb _appDb;
-    private readonly EntityCollection<CalendarEntity> _tournaments = new();
-    private readonly EntityCollection<SurfaceEntity> _surfaces = new();
-    private readonly EntityCollection<PlayingAbilityEntity> _playingAbilities = new();
     private readonly UserLocation _userLocation;
+    private IReadOnlyList<Tournament> _tournaments = [];
+    private IReadOnlyList<TournamentSurface> _surfaces = [];
+    private IReadOnlyList<PlayingAbility> _playingAbilities = [];
 
     public NewsletterModel(IAppDb appDb, UserLocation userLocation)
     {
@@ -53,12 +51,9 @@ public class NewsletterModel
 
     private async Task LoadCalendarEntitiesSinceLastSend(CancellationToken cancellationToken)
     {
-        await _appDb.CalendarRepository.GetAllActiveTournaments(_tournaments, cancellationToken);
-        await _appDb.CalendarRepository.GetTournamentRelationshipEntities(_surfaces, _playingAbilities, cancellationToken);
-
-        _tournaments.Clear();
-        var newTournaments = await _appDb.CalendarRepository.GetActiveTournaments(LastSendDate, cancellationToken);
-        _tournaments.AddRange(newTournaments);
+        _surfaces = await _appDb.CalendarRepository.GetSurfaces(cancellationToken);
+        _playingAbilities = await _appDb.CalendarRepository.GetPlayingAbilities(cancellationToken);
+        _tournaments = await _appDb.CalendarRepository.GetActiveTournaments(LastSendDate, cancellationToken);
     }
 
     public IReadOnlyList<SentNewsletter> Newsletters { get; private set; } = [];

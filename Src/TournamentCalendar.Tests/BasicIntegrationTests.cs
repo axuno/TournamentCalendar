@@ -7,8 +7,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Net.Http.Headers;
 using NUnit.Framework;
 using TournamentCalendar.Data;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Tests;
 
@@ -109,9 +107,7 @@ public class BasicIntegrationTests
     {
         using var scope = _factory.Services.CreateScope();
         var appDb = scope.ServiceProvider.GetRequiredService<IAppDb>();
-        var tournaments = new EntityCollection<CalendarEntity>();
-        await appDb.CalendarRepository.GetAllActiveTournaments(tournaments, CancellationToken.None);
-        var t = tournaments.First();
+        var t = (await appDb.CalendarRepository.GetActiveTournaments(CancellationToken.None))[0];
         return url.Replace("#id#", t.Id.ToString()).Replace("#guid#", t.Guid);
     }
 

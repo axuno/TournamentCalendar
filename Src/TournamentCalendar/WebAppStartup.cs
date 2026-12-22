@@ -132,6 +132,7 @@ public static class WebAppStartup
         ConfigureLlblgenPro(dbContext, context.HostingEnvironment);
         
         services.TryAddSingleton<Data.IDbContext>(dbContext);
+        services.AddScoped<ICalendarRepository, LlbGenCalendarRepository>();
         services.AddScoped<ICountriesRepository, LlbGenCountriesRepository>();
         services.AddScoped<IInfoServiceRepository, LlbGenInfoServiceRepository>();
         services.AddScoped<ISentNewsletterRepository, LlbGenSentNewsletterRepository>();

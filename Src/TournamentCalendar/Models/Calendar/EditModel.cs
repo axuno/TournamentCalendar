@@ -1,11 +1,11 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Primitives;
 using TournamentCalendar.Resources;
 using TournamentCalendar.Data;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Library;
 
 namespace TournamentCalendar.Models.Calendar;
@@ -16,11 +16,15 @@ public enum EditMode
 }
 
 [ModelMetadataType(typeof (TournamentCalendarMetadata))]
-public class EditModel : CalendarEntity, IValidatableObject
+public class EditModel : Tournament, IValidatableObject
 {
+    private static readonly PropertyInfo[] TextProperties = Array.FindAll(typeof(Tournament).GetProperties(), p => p.PropertyType == typeof(string));
+
     private IAppDb? _appDb;
-    private readonly EntityCollection<SurfaceEntity> _surfaces = new();
-    private readonly EntityCollection<PlayingAbilityEntity> _playingAbilities = new();
+    // The tournament as stored in the database, or null if the model is not loaded from there
+    private Tournament? _storedTournament;
+    private IReadOnlyList<TournamentSurface> _surfaces = [];
+    private IReadOnlyList<PlayingAbility> _playingAbilities = [];
 
     public EditModel()
     {
@@ -35,49 +39,51 @@ public class EditModel : CalendarEntity, IValidatableObject
         base.ApprovedOn = null;
         base.DeletedOn = null;
         base.Special = string.Empty;
-        base.IsNew = true;
     }
+
+    public bool IsNew => Id == 0;
 
     public async Task<EditModel> Initialize(IAppDb appDb, CancellationToken cancellationToken)
     {
         _appDb = appDb;
-        await _appDb.CalendarRepository.GetTournamentRelationshipEntities(_surfaces, _playingAbilities, cancellationToken);
+        _surfaces = await _appDb.CalendarRepository.GetSurfaces(cancellationToken);
+        _playingAbilities = await _appDb.CalendarRepository.GetPlayingAbilities(cancellationToken);
         return this;
     }
 
-    public bool LoadTournament(string guid, CancellationToken cancellationToken)
+    public bool LoadTournament(string guid)
     {
-        if (!_appDb!.CalendarRepository.GetTournamentByGuid(this, guid, cancellationToken)) return false;
+        var tournament = _appDb!.CalendarRepository.GetTournamentByGuid(guid);
+        if (tournament == null) return false;
 
-        Guid = guid;
+        _storedTournament = tournament;
+        CopyFrom(tournament);
         return true;
     }
 
-    public bool TryRefetchEntity(CancellationToken cancellationToken)
+    public bool TryRefetchEntity()
     {
-        return string.IsNullOrWhiteSpace(Guid) || LoadTournament(Guid, cancellationToken);
+        return string.IsNullOrWhiteSpace(Guid) || LoadTournament(Guid);
     }
 
     public async Task<bool> TryGetLongitudeLatitude(GoogleConfiguration googleConfig)
     {
-        if ((Latitude is null || Longitude is null) || Fields[CalendarFields.Street.FieldIndex].IsChanged || Fields[CalendarFields.PostalCode.FieldIndex].IsChanged || Fields[CalendarFields.City.FieldIndex].IsChanged)
+        try
         {
-            try
+            // try to get longitude and latitude by Google Maps API
+            var completeAddress = string.Join(", ", PostalCode, City, Street);
+            var location = await Axuno.Tools.GeoSpatial.GoogleGeo.GetLocation(CountryId, completeAddress, googleConfig.ServiceApiKey, TimeSpan.FromSeconds(15));
+            if (location.GeoLocation.Latitude != null && location.GeoLocation.Latitude.Degrees > 1 && location.GeoLocation.Longitude?.Degrees > 1)
             {
-                // try to get longitude and latitude by Google Maps API
-                var completeAddress = string.Join(", ", PostalCode, City, Street);
-                var location = await Axuno.Tools.GeoSpatial.GoogleGeo.GetLocation(CountryId, completeAddress, googleConfig.ServiceApiKey, TimeSpan.FromSeconds(15));
-                if (location.GeoLocation.Latitude != null && location.GeoLocation.Latitude.Degrees > 1 && location.GeoLocation.Longitude?.Degrees > 1)
-                {
-                    Longitude = location.GeoLocation.Longitude.TotalDegrees;
-                    Latitude = location.GeoLocation.Latitude.TotalDegrees;
-                }
-            }
-            catch (Exception)
-            {
-                return false;
+                Longitude = location.GeoLocation.Longitude.TotalDegrees;
+                Latitude = location.GeoLocation.Latitude.TotalDegrees;
             }
         }
+        catch (Exception)
+        {
+            return false;
+        }
+
         return true;
     }
 
@@ -254,7 +260,7 @@ public class EditModel : CalendarEntity, IValidatableObject
             // When submitted from the form, it's always approved
             base.ApprovedOn ??= DateTime.Now;
 
-            if (base.IsNew)
+            if (IsNew)
             {
                 base.DeletedOn = null;
             }
@@ -300,6 +306,11 @@ public class EditModel : CalendarEntity, IValidatableObject
         return _surfaces.Select(pa => new SelectListItem() { Value = pa.Id.ToString(), Text = pa.Description }).ToList();
     }
 
+    public string GetSurfaceDescription(long surfaceId)
+    {
+        return _surfaces.First(s => s.Id == surfaceId).Description;
+    }
+
     public void Normalize(ModelStateDictionary modelState)
     {
         /*
@@ -312,15 +323,14 @@ public class EditModel : CalendarEntity, IValidatableObject
         */
 
         Normalize();
-        for (var i = 0; i < Fields.Count; i++)
+        foreach (var property in TextProperties)
         {
-            var fieldName = Fields[i].Name;
-            if (Fields[i].DataType != typeof(string) || Fields[i].CurrentValue == null) continue;
+            var fieldName = property.Name;
 
             // if the field names exists and there was no error, 
             // for this field, then set the value from the Model to ModelState
             if (modelState[fieldName]?.Errors.Count == 0 && modelState[fieldName]?.RawValue != null)
-                modelState.SetModelValue(fieldName, new ValueProviderResult(new StringValues(Fields[i].CurrentValue as string), CultureInfo.InvariantCulture));
+                modelState.SetModelValue(fieldName, new ValueProviderResult(new StringValues((string?) property.GetValue(this)), CultureInfo.InvariantCulture));
         }
     }
 
@@ -357,47 +367,37 @@ public class EditModel : CalendarEntity, IValidatableObject
 
 			
         // Trim and strip html tags for all string fields
-        for (var i=0; i < Fields.Count; i++)
+        foreach (var property in TextProperties)
         {
-            if (Fields[i].DataType != typeof(string) || Fields[i].CurrentValue == null) continue;
-
-            Fields[i].CurrentValue = Axuno.Tools.String.StringHelper.StripTags(Fields[i].CurrentValue as string ?? string.Empty).Trim(); // strip HTML tags
+            var text = (string?) property.GetValue(this) ?? string.Empty;
+            property.SetValue(this, Axuno.Tools.String.StringHelper.StripTags(text).Trim());
         }
     }
 
-    public CalendarEntity? PossibleDuplicateFound { get; private set; }
-
-    public async Task<CalendarEntity?> GetPossibleDuplicate(CancellationToken cancellationToken)
+    public async Task<Tournament?> GetPossibleDuplicate(CancellationToken cancellationToken)
     {
         // It is expected that the model is normalized before calling this method.
         return await _appDb!.CalendarRepository.GetPossibleDuplicate(this, cancellationToken);
     }
 
 
-    public async Task<Shared.ConfirmModel<CalendarEntity>> Save(CancellationToken cancellationToken)
+    public async Task<Shared.ConfirmModel<Tournament>> Save(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(Guid) || IsNew)
+        if (IsNew)
         {
-            IsNew = true;
             Guid = System.Guid.NewGuid().ToString("N");
             CreatedOn = ModifiedOn = DateTime.Now;
         }
-        else
+        else if (_storedTournament == null || !HasSameValuesAs(_storedTournament))
         {
-            IsNew = false;
-            if (IsDirty)
-                ModifiedOn = DateTime.Now;
+            ModifiedOn = DateTime.Now;
         }
 
-        var confirmModel = new Models.Shared.ConfirmModel<CalendarEntity> { SaveSuccessful = false, Entity = this};
+        var confirmModel = new Models.Shared.ConfirmModel<Tournament> { SaveSuccessful = false, Entity = this};
 
         try
         {
-            // Id will be zero if the Guid does not exist:
-            Id = await _appDb!.CalendarRepository.GetIdForGuid(Guid, cancellationToken);
-
-            confirmModel.SaveSuccessful = await _appDb.CalendarRepository.Save(this, true, cancellationToken);
-            confirmModel.Entity = this;
+            confirmModel.SaveSuccessful = await _appDb!.CalendarRepository.Save(this, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -414,14 +414,22 @@ public class EditModel : CalendarEntity, IValidatableObject
     )]
     public class TournamentCalendarMetadata
     {
+        private const string TooLongMessage = "'{0}' darf höchstens {1} Zeichen lang sein";
+
         [HiddenInput]
+        [MaxLength(Tournament.GuidMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Guid { get; set; }
 
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
         [Display(Name="Turniername")]
+        [MaxLength(Tournament.TournamentNameMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? TournamentName { get; set; }
 
         [Display(Name="Spezialangaben")]
+        [MaxLength(Tournament.SpecialMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Special { get; set; }
 
         [ValidateDate]
@@ -478,38 +486,55 @@ public class EditModel : CalendarEntity, IValidatableObject
 
         [Display(Name="Name des Austragungsorts (Halle bzw. Platz)")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.VenueMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Venue { get; set; }
 
         [Display(Name="Straße")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.StreetMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Street { get; set; }
 
         [Display(Name = "Land")]
+        [MaxLength(Tournament.CountryIdMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? CountryId { get; set; }
 
         [Display(Name="Postleitzahl")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.PostalCodeMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? PostalCode { get; set; }
 
         [Display(Name="Ort")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.CityMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? City { get; set; }
 
         [Display(Name="Veranstalter")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.OrganizerMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Organizer { get; set; }
 
         [Display(Name = "Ansprechpartner")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
-        [MaxLength(1024, ErrorMessage = "{0}: Max. {1} Zeichen")]
+        [MaxLength(Tournament.ContactAddressMaxLength, ErrorMessage = "{0}: Max. {1} Zeichen")]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? ContactAddress { get; set; }
 
         [Display(Name = "E-Mail Ansprechpartner")]
         [RegularExpression(@"^\w+([-+.']\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$", ErrorMessageResourceName = "EmailAddressInvalid", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.EmailMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Email { get; set; }
 
         [Display(Name = "Web-Adresse")]
         [RegularExpression(@"^(http:\/\/www\.|https:\/\/www\.|http:\/\/|https:\/\/)?[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,5}(:[0-9]{1,5})?(\/.*)?$", ErrorMessage = "'{0}' hat ungültiges Format")]
+        [MaxLength(Tournament.WebsiteMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Website { get; set; }
 
         [Display(Name="Startgebühr")]
@@ -525,17 +550,26 @@ public class EditModel : CalendarEntity, IValidatableObject
         public decimal Bond { get; set; }
 
         [Display(Name = "'Weitere Infos'")]
-        [MaxLength(2048, ErrorMessage = "{0}: Max. {1} Zeichen")]
+        [MaxLength(Tournament.InfoMaxLength, ErrorMessage = "{0}: Max. {1} Zeichen")]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? Info { get; set; }
 
         [Display(Name="'Gemeldet von' Name")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.PostedByNameMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? PostedByName { get; set; }
 
         [Display(Name="'Gemeldet von' E-Mail")]
         [Required(ErrorMessageResourceName = "PropertyValueRequired", ErrorMessageResourceType = typeof(DataAnnotationResource))]
         [EmailAddress(ErrorMessageResourceName = "EmailAddressInvalid", ErrorMessageResourceType = typeof(DataAnnotationResource))]
+        [MaxLength(Tournament.PostedByEmailMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
         public string? PostedByEmail { get; set; }
+
+        [MaxLength(Tournament.PostedByPasswordMaxLength, ErrorMessage = TooLongMessage)]
+        [DisplayFormat(ConvertEmptyStringToNull = false)]
+        public string? PostedByPassword { get; set; }
 
         public bool ShowTournament { get; set; }
 

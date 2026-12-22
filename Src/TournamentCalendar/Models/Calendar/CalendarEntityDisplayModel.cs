@@ -1,21 +1,19 @@
 ﻿using System.Web;
-using SD.LLBLGen.Pro.ORMSupportClasses;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Services;
-using TournamentCalendarDAL.EntityClasses;
 
 namespace TournamentCalendar.Models.Calendar;
 
-public class CalendarEntityDisplayModel : CalendarEntity
+public class CalendarEntityDisplayModel : Tournament
 {
     private const string LatLonFormat = "###.########";
-    private readonly ICollection<SurfaceEntity> _surfaces;
-    private readonly ICollection<PlayingAbilityEntity> _playingAbilities;
+    private readonly IReadOnlyCollection<TournamentSurface> _surfaces;
+    private readonly IReadOnlyCollection<PlayingAbility> _playingAbilities;
     private readonly UserLocation _userLocation;
 
-    public CalendarEntityDisplayModel(IEntity2 t, UserLocation userLocation, ICollection<SurfaceEntity> surfaces, ICollection<PlayingAbilityEntity> playingAbilities)
+    public CalendarEntityDisplayModel(Tournament tournament, UserLocation userLocation, IReadOnlyCollection<TournamentSurface> surfaces, IReadOnlyCollection<PlayingAbility> playingAbilities)
     {
-        // Make a deep copy
-        base.Fields = t.Fields.Clone();
+        CopyFrom(tournament);
         _userLocation = userLocation;
         _surfaces = surfaces;
         _playingAbilities = playingAbilities;

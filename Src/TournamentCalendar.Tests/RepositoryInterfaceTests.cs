@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
+using SD.LLBLGen.Pro.ORMSupportClasses;
 using TournamentCalender.Data;
 using TournamentCalendar.Data;
 using TournamentCalendar.Data.LlbGen;
@@ -9,6 +10,7 @@ using TournamentCalendar.Domain.Repositories;
 using TournamentCalendar.Models.Newsletter;
 using TournamentCalendar.Services;
 using TournamentCalendarDAL.EntityClasses;
+using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Tests;
 
@@ -43,6 +45,8 @@ public class RepositoryInterfaceTests
     [Test]
     public void AppDb_ExposesRepositoriesRegisteredInDi()
     {
+        Assert.That(_appDb.CalendarRepository, Is.TypeOf<LlbGenCalendarRepository>());
+        Assert.That(_appDb.CalendarRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICalendarRepository>()));
         Assert.That(_appDb.CountriesRepository, Is.TypeOf<LlbGenCountriesRepository>());
         Assert.That(_appDb.CountriesRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICountriesRepository>()));
         Assert.That(_appDb.InfoServiceRepository, Is.TypeOf<LlbGenInfoServiceRepository>());
@@ -204,6 +208,216 @@ public class RepositoryInterfaceTests
             ModifiedOn = new DateTime(2021, 1, 2, 3, 4, hasOptionalValues ? 5 : 6),
             ConfirmedOn = hasOptionalValues ? new DateTime(2022, 1, 2, 3, 4, 5) : null
         };
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Calendar_Save_RoundTripsAllColumns(bool hasOptionalValues)
+    {
+        var repository = _appDb.CalendarRepository;
+        var tournament = CreateTournament(hasOptionalValues);
+        var changed = CreateTournament(!hasOptionalValues);
+
+        try
+        {
+            Assert.That(await repository.Save(tournament, CancellationToken.None), Is.True);
+            Assert.That(tournament.Id, Is.GreaterThan(0));
+            Assert.That(repository.GetTournamentByGuid(tournament.Guid), Is.EqualTo(tournament).UsingPropertiesComparer());
+            Assert.That(NullColumns(tournament.Id), hasOptionalValues ? Is.Empty : Is.EquivalentTo(OptionalTextColumns));
+
+            changed.Id = tournament.Id;
+            Assert.That(await repository.Save(changed, CancellationToken.None), Is.True);
+            Assert.That(changed.Id, Is.EqualTo(tournament.Id));
+            Assert.That(repository.GetTournamentByGuid(tournament.Guid), Is.Null);
+            Assert.That(repository.GetTournamentByGuid(changed.Guid), Is.EqualTo(changed).UsingPropertiesComparer());
+            Assert.That(NullColumns(changed.Id), hasOptionalValues ? Is.EquivalentTo(OptionalTextColumns) : Is.Empty);
+        }
+        finally
+        {
+            DeleteTournaments(tournament, changed);
+        }
+    }
+
+    [Test]
+    public async Task Calendar_Save_UnknownId_ReturnsFalse()
+    {
+        var tournament = CreateTournament(true);
+        tournament.Id = -1;
+
+        Assert.That(await _appDb.CalendarRepository.Save(tournament, CancellationToken.None), Is.False);
+        Assert.That(_appDb.CalendarRepository.GetTournamentByGuid(tournament.Guid), Is.Null);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Calendar_Save_KeepsStoredEmptyAndNullTexts(bool isNull)
+    {
+        var tournament = CreateTournament(false);
+
+        try
+        {
+            Assert.That(await _appDb.CalendarRepository.Save(tournament, CancellationToken.None), Is.True);
+            if (!isNull)
+            {
+                using var da = _appDb.DbContext.GetNewAdapter();
+                da.UpdateEntitiesDirectly(new CalendarEntity { Special = string.Empty, Info = string.Empty },
+                    new RelationPredicateBucket(CalendarFields.Id == tournament.Id));
+            }
+            var before = NullColumns(tournament.Id);
+            Assert.That(before, Has.Length.EqualTo(OptionalTextColumns.Length - (isNull ? 0 : 2)), "Test setup");
+
+            tournament.TournamentName = "Changed";
+            Assert.That(await _appDb.CalendarRepository.Save(tournament, CancellationToken.None), Is.True);
+
+            Assert.That(NullColumns(tournament.Id), Is.EquivalentTo(before));
+        }
+        finally
+        {
+            DeleteTournaments(tournament);
+        }
+    }
+
+    [Test]
+    public async Task Calendar_ChangingAResult_DoesNotAffectLaterCalls()
+    {
+        var repository = _appDb.CalendarRepository;
+        var tournament = CreateTournament(true);
+        tournament.DeletedOn = null;
+
+        try
+        {
+            Assert.That(await repository.Save(tournament, CancellationToken.None), Is.True);
+
+            (await repository.GetActiveTournaments(CancellationToken.None)).Single(t => t.Id == tournament.Id).City = "changed";
+            (await repository.GetActiveTournaments(tournament.ModifiedOn, CancellationToken.None)).Single(t => t.Id == tournament.Id).City = "changed";
+            (await repository.GetActiveTournament(tournament.Id, CancellationToken.None))!.City = "changed";
+            (await repository.GetSurfaces(CancellationToken.None))[0].Description = "changed";
+            (await repository.GetPlayingAbilities(CancellationToken.None))[0].Description = "changed";
+
+            Assert.That(await repository.GetActiveTournament(tournament.Id, CancellationToken.None), Is.EqualTo(tournament).UsingPropertiesComparer());
+            Assert.That((await repository.GetSurfaces(CancellationToken.None)).Select(s => s.Description), Has.None.EqualTo("changed"));
+            Assert.That((await repository.GetPlayingAbilities(CancellationToken.None)).Select(a => a.Description), Has.None.EqualTo("changed"));
+        }
+        finally
+        {
+            DeleteTournaments(tournament);
+        }
+    }
+
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public async Task Calendar_GetPossibleDuplicate_IgnoresDeletedOnlyForNewTournament(bool isDeleted, bool isFoundForNew)
+    {
+        var repository = _appDb.CalendarRepository;
+        var stored = CreateTournament(true);
+        stored.DeletedOn = isDeleted ? stored.DeletedOn : null;
+
+        try
+        {
+            Assert.That(await repository.Save(stored, CancellationToken.None), Is.True);
+
+            var other = CreateTournament(true);
+            Assert.That((await repository.GetPossibleDuplicate(other, CancellationToken.None))?.Id, Is.EqualTo(isFoundForNew ? stored.Id : (long?) null));
+            other.Id = -1;
+            Assert.That((await repository.GetPossibleDuplicate(other, CancellationToken.None))?.Id, Is.EqualTo(stored.Id));
+            Assert.That(await repository.GetPossibleDuplicate(stored, CancellationToken.None), Is.Null);
+        }
+        finally
+        {
+            DeleteTournaments(stored);
+        }
+    }
+
+    [Test]
+    public void Tournament_HasSameValuesAs_DetectsEveryChangedColumn()
+    {
+        var original = CreateTournament(true);
+        var different = CreateTournament(false);
+        different.Id = 1;
+
+        foreach (var property in typeof(Tournament).GetProperties())
+        {
+            var copy = new Tournament();
+            copy.CopyFrom(original);
+            Assert.That(copy.HasSameValuesAs(original), Is.True);
+
+            property.SetValue(copy, property.GetValue(different));
+            Assert.That(copy.HasSameValuesAs(original), Is.False, property.Name);
+        }
+    }
+
+    private static readonly string[] OptionalTextColumns =
+    [
+        nameof(Tournament.Venue), nameof(Tournament.PostalCode), nameof(Tournament.City), nameof(Tournament.Street), nameof(Tournament.Info),
+        nameof(Tournament.Organizer), nameof(Tournament.ContactAddress), nameof(Tournament.Email), nameof(Tournament.Website),
+        nameof(Tournament.PostedByName), nameof(Tournament.PostedByEmail), nameof(Tournament.PostedByPassword),
+        nameof(Tournament.AttachmentFile), nameof(Tournament.Special), nameof(Tournament.CreatedByUser)
+    ];
+
+    private static Tournament CreateTournament(bool hasOptionalValues)
+    {
+        string Optional(string value) => hasOptionalValues ? value : string.Empty;
+        var second = hasOptionalValues ? 5 : 6;
+
+        return new Tournament
+        {
+            Guid = Guid.NewGuid().ToString("N"),
+            TournamentName = hasOptionalValues ? "Test-Cup" : "Alt-Cup",
+            DateFrom = new DateTime(2099, 3, 1, 10, 0, second),
+            DateTo = new DateTime(2099, 3, 2, 18, 0, second),
+            ClosingDate = new DateTime(2099, 2, 1, 0, 0, second),
+            Venue = Optional("Halle"),
+            CountryId = hasOptionalValues ? "DE" : "AT",
+            PostalCode = Optional("rit-86150"),
+            City = Optional("Augsburg"),
+            Street = Optional("Teststr. 1"),
+            Longitude = hasOptionalValues ? 11.5 : null,
+            Latitude = hasOptionalValues ? 48.1 : null,
+            NumOfTeams = hasOptionalValues ? 12 : 13,
+            NumPlayersMale = hasOptionalValues ? 2 : 1,
+            IsMinPlayersMale = hasOptionalValues,
+            NumPlayersFemale = hasOptionalValues ? 4 : 3,
+            IsMinPlayersFemale = !hasOptionalValues,
+            Surface = hasOptionalValues ? 2 : 3,
+            PlayingAbilityFrom = hasOptionalValues ? 3 : 4,
+            PlayingAbilityTo = hasOptionalValues ? 5 : 6,
+            EntryFee = hasOptionalValues ? 12.5m : 0,
+            Bond = hasOptionalValues ? 30.25m : 0,
+            Info = Optional("Info"),
+            Organizer = Optional("VC Test"),
+            ContactAddress = Optional("Erika Muster"),
+            Email = Optional("contact@example.org"),
+            Website = Optional("https://www.example.org"),
+            PostedByName = Optional("Max Muster"),
+            PostedByEmail = Optional("max@example.org"),
+            PostedByPassword = Optional("password"),
+            AttachmentFile = Optional("file.pdf"),
+            Special = Optional("special"),
+            ApprovedOn = hasOptionalValues ? new DateTime(2022, 1, 2, 3, 4, 5) : null,
+            DeletedOn = hasOptionalValues ? new DateTime(2023, 1, 2, 3, 4, 5) : null,
+            CreatedByUser = Optional("user"),
+            CreatedOn = new DateTime(2020, 1, 2, 3, 4, second),
+            ModifiedOn = new DateTime(2021, 1, 2, 3, 4, second)
+        };
+    }
+
+    private string[] NullColumns(long tournamentId)
+    {
+        var entity = new CalendarEntity();
+        using var da = _appDb.DbContext.GetNewAdapter();
+        Assert.That(da.FetchEntityUsingUniqueConstraint(entity, new PredicateExpression(CalendarFields.Id == tournamentId)), Is.True);
+        return Enumerable.Range(0, entity.Fields.Count).Select(i => entity.Fields[i])
+            .Where(f => f.DataType == typeof(string) && f.CurrentValue is null).Select(f => f.Name).ToArray();
+    }
+
+    private void DeleteTournaments(params Tournament[] tournaments)
+    {
+        using var da = _appDb.DbContext.GetNewAdapter();
+        foreach (var tournament in tournaments)
+        {
+            da.DeleteEntitiesDirectly(typeof(CalendarEntity), new RelationPredicateBucket(CalendarFields.Guid == tournament.Guid));
+        }
+        CacheController.PurgeResultsets(CalendarRepository.CacheTag, _appDb.DbContext.ConnectionString);
     }
 
     [Test]

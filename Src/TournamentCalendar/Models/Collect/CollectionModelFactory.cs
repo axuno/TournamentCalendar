@@ -1,8 +1,7 @@
 ﻿using System.Text;
 using TournamentCalendar.Collecting;
 using TournamentCalendar.Data;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
+using TournamentCalendar.Domain.Models;
 
 namespace TournamentCalendar.Models.Collect;
 
@@ -60,7 +59,7 @@ public class CollectionModelFactory
         }
     }
 
-    private static void AddToCalendarMatchesIfSimilar(TourneyInfo tourney, EntityCollection<CalendarEntity> calendarEntries, List<string> existInCalendar)
+    private static void AddToCalendarMatchesIfSimilar(TourneyInfo tourney, IReadOnlyList<Tournament> calendarEntries, List<string> existInCalendar)
     {
         if (tourney.Date == null || tourney.Name == null) return;
 
