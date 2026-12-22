@@ -1,9 +1,12 @@
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
 using TournamentCalendar.Data;
+using TournamentCalendar.Data.Caching;
 using TournamentCalendar.Data.LlbGen;
 using TournamentCalendar.Domain.Models;
+using TournamentCalendar.Domain.Repositories;
 
 namespace TournamentCalendar.Tests;
 
@@ -83,5 +86,43 @@ public class CachingRepositoryTests
 
         var fresh = await decorator.GetActiveTournaments(CancellationToken.None);
         Assert.That(fresh.Any(t => t.Guid == tournament.Guid), Is.True, "Save through the decorator should purge the cache");
+    }
+
+    [Test]
+    public async Task CalendarCache_FailedSave_StillPurgesCache()
+    {
+        var cache = _factory.Services.GetRequiredService<HybridCache>();
+        var inner = new SaveThrowingCalendarRepository();
+        var decorator = new CachingCalendarRepository(inner, cache);
+        await CalendarCachePurge.PurgeAsync(_factory.Services);
+
+        await decorator.GetActiveTournaments(CancellationToken.None);
+        Assert.That(inner.ActiveTournamentReads, Is.EqualTo(1));
+
+        Assert.ThrowsAsync<InvalidOperationException>(() => decorator.Save(NewActiveTournament(), CancellationToken.None));
+
+        await decorator.GetActiveTournaments(CancellationToken.None);
+        Assert.That(inner.ActiveTournamentReads, Is.EqualTo(2), "A failed save should still purge the cache");
+    }
+
+    private sealed class SaveThrowingCalendarRepository : ICalendarRepository
+    {
+        public int ActiveTournamentReads { get; private set; }
+
+        public Task<IReadOnlyList<Tournament>> GetActiveTournaments(CancellationToken cancellationToken)
+        {
+            ActiveTournamentReads++;
+            return Task.FromResult<IReadOnlyList<Tournament>>(new List<Tournament>());
+        }
+
+        public Task<bool> Save(Tournament tournament, CancellationToken cancellationToken) => throw new InvalidOperationException("Simulated save failure");
+
+        public Tournament? GetTournamentByGuid(string guid) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Tournament>> GetActiveTournaments(DateTime modifiedSince, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Tournament?> GetActiveTournament(long id, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Tournament>> GetActiveOrDeletedTournaments(DateTime from, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<Tournament?> GetPossibleDuplicate(Tournament tournament, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<TournamentSurface>> GetSurfaces(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PlayingAbility>> GetPlayingAbilities(CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
