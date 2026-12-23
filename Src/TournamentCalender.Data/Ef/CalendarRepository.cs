@@ -14,11 +14,11 @@ namespace TournamentCalendar.Data.Ef;
 /// EF Core implementation of <see cref="ICalendarRepository"/>.
 /// Updates fetch the stored entity first and then apply the values, so only the changed columns are written.
 /// </summary>
-public class EfCalendarRepository : ICalendarRepository
+public class CalendarRepository : ICalendarRepository
 {
     private readonly AppDbContext _dbContext;
 
-    public EfCalendarRepository(AppDbContext dbContext)
+    public CalendarRepository(AppDbContext dbContext)
     {
         _dbContext = dbContext;
     }

@@ -13,11 +13,11 @@ namespace TournamentCalendar.Data.Ef;
 /// EF Core implementation of <see cref="ICountriesRepository"/>.
 /// The database collation ignores case and trailing spaces, so the IDs are matched again in memory with an ordinal comparison.
 /// </summary>
-public class EfCountriesRepository : ICountriesRepository
+public class CountriesRepository : ICountriesRepository
 {
     private readonly AppDbContext _dbContext;
 
-    public EfCountriesRepository(AppDbContext dbContext)
+    public CountriesRepository(AppDbContext dbContext)
     {
         _dbContext = dbContext;
     }

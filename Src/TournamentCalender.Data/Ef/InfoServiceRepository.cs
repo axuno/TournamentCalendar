@@ -13,11 +13,11 @@ namespace TournamentCalendar.Data.Ef;
 /// EF Core implementation of <see cref="IInfoServiceRepository"/>.
 /// Updates fetch the stored entry first and then apply the values, so only the changed columns are written.
 /// </summary>
-public class EfInfoServiceRepository : IInfoServiceRepository
+public class InfoServiceRepository : IInfoServiceRepository
 {
     private readonly AppDbContext _dbContext;
 
-    public EfInfoServiceRepository(AppDbContext dbContext)
+    public InfoServiceRepository(AppDbContext dbContext)
     {
         _dbContext = dbContext;
     }

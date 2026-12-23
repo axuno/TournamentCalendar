@@ -12,11 +12,11 @@ namespace TournamentCalendar.Data.Ef;
 /// <summary>
 /// EF Core implementation of <see cref="ISentNewsletterRepository"/>.
 /// </summary>
-public class EfSentNewsletterRepository : ISentNewsletterRepository
+public class SentNewsletterRepository : ISentNewsletterRepository
 {
     private readonly AppDbContext _dbContext;
 
-    public EfSentNewsletterRepository(AppDbContext dbContext)
+    public SentNewsletterRepository(AppDbContext dbContext)
     {
         _dbContext = dbContext;
     }

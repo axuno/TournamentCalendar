@@ -73,7 +73,7 @@ public class CachingRepositoryTests
     public async Task CalendarCache_DirectWriteStaysHidden_UntilSaveThroughDecorator()
     {
         var decorator = _appDb.CalendarRepository;
-        var raw = new EfCalendarRepository(_scope.ServiceProvider.GetRequiredService<AppDbContext>());
+        var raw = new CalendarRepository(_scope.ServiceProvider.GetRequiredService<AppDbContext>());
         var tournament = NewActiveTournament();
 
         // Fill the cache, then write around it: no purge happens on the raw repository

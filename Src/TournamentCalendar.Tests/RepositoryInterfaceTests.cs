@@ -50,9 +50,9 @@ public class RepositoryInterfaceTests
         Assert.That(_appDb.CalendarRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICalendarRepository>()));
         Assert.That(_appDb.CountriesRepository, Is.TypeOf<CachingCountriesRepository>());
         Assert.That(_appDb.CountriesRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICountriesRepository>()));
-        Assert.That(_appDb.InfoServiceRepository, Is.TypeOf<EfInfoServiceRepository>());
+        Assert.That(_appDb.InfoServiceRepository, Is.TypeOf<InfoServiceRepository>());
         Assert.That(_appDb.InfoServiceRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<IInfoServiceRepository>()));
-        Assert.That(_appDb.SentNewsletterRepository, Is.TypeOf<EfSentNewsletterRepository>());
+        Assert.That(_appDb.SentNewsletterRepository, Is.TypeOf<SentNewsletterRepository>());
         Assert.That(_appDb.SentNewsletterRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ISentNewsletterRepository>()));
     }
 

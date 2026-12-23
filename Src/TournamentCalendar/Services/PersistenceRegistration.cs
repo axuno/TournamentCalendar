@@ -14,17 +14,17 @@ public static class PersistenceRegistration
     {
         services.AddScoped<ICalendarRepository>(sp =>
             new CachingCalendarRepository(
-                new EfCalendarRepository(sp.GetRequiredService<AppDbContext>()), sp.GetRequiredService<HybridCache>()));
+                new CalendarRepository(sp.GetRequiredService<AppDbContext>()), sp.GetRequiredService<HybridCache>()));
 
         services.AddScoped<ICountriesRepository>(sp =>
             new CachingCountriesRepository(
-                new EfCountriesRepository(sp.GetRequiredService<AppDbContext>()), sp.GetRequiredService<HybridCache>()));
+                new CountriesRepository(sp.GetRequiredService<AppDbContext>()), sp.GetRequiredService<HybridCache>()));
 
         services.AddScoped<IInfoServiceRepository>(sp =>
-            new EfInfoServiceRepository(sp.GetRequiredService<AppDbContext>()));
+            new InfoServiceRepository(sp.GetRequiredService<AppDbContext>()));
 
         services.AddScoped<ISentNewsletterRepository>(sp =>
-            new EfSentNewsletterRepository(sp.GetRequiredService<AppDbContext>()));
+            new SentNewsletterRepository(sp.GetRequiredService<AppDbContext>()));
 
         return services;
     }

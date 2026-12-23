@@ -54,7 +54,7 @@ public class GoldenSnapshotTests
     public async Task CountriesList_ForThreeIds_MatchesGolden()
     {
         using var db = NewDb();
-        var countries = await new EfCountriesRepository(db).GetCountriesList(["AD", "AE", "AF"], CancellationToken.None);
+        var countries = await new CountriesRepository(db).GetCountriesList(["AD", "AE", "AF"], CancellationToken.None);
 
         var snapshot = countries
             .OrderBy(c => c.Id)
@@ -68,7 +68,7 @@ public class GoldenSnapshotTests
     public async Task SentNewsletters_LastFour_MatchesGolden()
     {
         using var db = NewDb();
-        var repository = new EfSentNewsletterRepository(db);
+        var repository = new SentNewsletterRepository(db);
         try
         {
             for (var day = 1; day <= 4; day++)
@@ -100,7 +100,7 @@ public class GoldenSnapshotTests
     {
         await DeleteInfoServiceIfPresentAsync();
         using var db = NewDb();
-        var repository = new EfInfoServiceRepository(db);
+        var repository = new InfoServiceRepository(db);
         try
         {
             await repository.Save(new InfoServiceRegistration
@@ -131,7 +131,7 @@ public class GoldenSnapshotTests
     {
         await DeleteCalendarIfPresentAsync();
         using var db = NewDb();
-        var repository = new EfCalendarRepository(db);
+        var repository = new CalendarRepository(db);
         try
         {
             await repository.Save(new Tournament
