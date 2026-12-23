@@ -7,11 +7,11 @@ public sealed class PersistenceOptions
 {
     public const string SectionName = "Persistence";
 
-    public PersistenceProvider Calendar { get; set; } = PersistenceProvider.LlbGen;
+    public PersistenceProvider Calendar { get; set; } = PersistenceProvider.Ef;
 
-    public PersistenceProvider Countries { get; set; } = PersistenceProvider.LlbGen;
+    public PersistenceProvider Countries { get; set; } = PersistenceProvider.Ef;
 
-    public PersistenceProvider InfoService { get; set; } = PersistenceProvider.LlbGen;
+    public PersistenceProvider InfoService { get; set; } = PersistenceProvider.Ef;
 
-    public PersistenceProvider SentNewsletter { get; set; } = PersistenceProvider.LlbGen;
+    public PersistenceProvider SentNewsletter { get; set; } = PersistenceProvider.Ef;
 }
