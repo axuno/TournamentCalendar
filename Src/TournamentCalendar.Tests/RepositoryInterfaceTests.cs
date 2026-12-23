@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 using NUnit.Framework;
 using SD.LLBLGen.Pro.ORMSupportClasses;
 using TournamentCalender.Data;
@@ -52,17 +51,9 @@ public class RepositoryInterfaceTests
         Assert.That(_appDb.CalendarRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICalendarRepository>()));
         Assert.That(_appDb.CountriesRepository, Is.TypeOf<CachingCountriesRepository>());
         Assert.That(_appDb.CountriesRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ICountriesRepository>()));
-        var infoServiceProvider = _scope.ServiceProvider.GetRequiredService<IOptions<PersistenceOptions>>().Value.InfoService;
-        var expectedInfoServiceType = infoServiceProvider == PersistenceProvider.Ef
-            ? typeof(EfInfoServiceRepository)
-            : typeof(LlbGenInfoServiceRepository);
-        Assert.That(_appDb.InfoServiceRepository, Is.TypeOf(expectedInfoServiceType));
+        Assert.That(_appDb.InfoServiceRepository, Is.TypeOf<EfInfoServiceRepository>());
         Assert.That(_appDb.InfoServiceRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<IInfoServiceRepository>()));
-        var sentNewsletterProvider = _scope.ServiceProvider.GetRequiredService<IOptions<PersistenceOptions>>().Value.SentNewsletter;
-        var expectedSentNewsletterType = sentNewsletterProvider == PersistenceProvider.Ef
-            ? typeof(EfSentNewsletterRepository)
-            : typeof(LlbGenSentNewsletterRepository);
-        Assert.That(_appDb.SentNewsletterRepository, Is.TypeOf(expectedSentNewsletterType));
+        Assert.That(_appDb.SentNewsletterRepository, Is.TypeOf<EfSentNewsletterRepository>());
         Assert.That(_appDb.SentNewsletterRepository, Is.SameAs(_scope.ServiceProvider.GetRequiredService<ISentNewsletterRepository>()));
     }
 
