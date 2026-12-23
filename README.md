@@ -13,7 +13,7 @@ This is the 3rd generation of the software developed over the last 20 years and 
  
   * ASP.NET 10.0 web development framework
   * C# programming language
-  * Microsoft SQL-Server 2019+ database is currently implemented. [See supported databases](https://www.llblgen.com/Pages/specifications.aspx)
+  * Entity Framework Core 10 data access. Microsoft SQL-Server 2019+ database is currently implemented. [See supported databases](https://learn.microsoft.com/ef/core/providers/)
   * Bootstrap 5 HTML, CSS, and JavaScript frameworks. No jQuery dependencies.
 
 ## License
