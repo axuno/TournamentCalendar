@@ -12,7 +12,6 @@ namespace TournamentCalendar.Data.Ef;
 /// <summary>
 /// EF Core implementation of <see cref="ICountriesRepository"/>.
 /// The database collation ignores case and trailing spaces, so the IDs are matched again in memory with an ordinal comparison.
-/// This keeps the results identical to the LLBLGen Pro implementation.
 /// </summary>
 public class EfCountriesRepository : ICountriesRepository
 {

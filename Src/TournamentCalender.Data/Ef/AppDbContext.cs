@@ -5,7 +5,7 @@ using TournamentCalendar.Domain.Models;
 namespace TournamentCalendar.Data.Ef;
 
 /// <summary>
-/// The EF Core context for the aggregates that have been migrated from LLBLGen Pro.
+/// The EF Core context for the persistence layer.
 /// The schema is owned by the existing DDL, so the context never creates or migrates the database.
 /// </summary>
 public class AppDbContext : Microsoft.EntityFrameworkCore.DbContext

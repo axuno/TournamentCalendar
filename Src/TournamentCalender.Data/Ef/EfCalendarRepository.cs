@@ -188,7 +188,7 @@ public class EfCalendarRepository : ICalendarRepository
 
     private static Tournament ToModel(CalendarEntry entry)
     {
-        // Optional texts are empty instead of NULL, as in the LLBLGen Pro model
+        // Optional texts are empty instead of NULL.
         return new Tournament
         {
             Id = entry.Id,

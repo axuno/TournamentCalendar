@@ -94,6 +94,10 @@ public class EfInfoServiceRepository : IInfoServiceRepository
         entry.ZipCode = registration.ZipCode;
         entry.City = registration.City;
         entry.Street = registration.Street;
+        entry.Title = registration.Title;
+        entry.UserName = registration.UserName;
+        entry.UserPassword = registration.UserPassword;
+        entry.Comments = registration.Comments;
         entry.Latitude = registration.Latitude;
         entry.Longitude = registration.Longitude;
         entry.MaxDistance = registration.MaxDistance;
@@ -112,11 +116,15 @@ public class EfInfoServiceRepository : IInfoServiceRepository
             Gender = entry.Gender,
             FirstName = entry.FirstName,
             LastName = entry.LastName,
-            // An empty country is read as no address, as in LlbGenInfoServiceRepository
+            // An empty country is read as no address.
             CountryId = string.IsNullOrEmpty(entry.CountryId) ? null : entry.CountryId,
             ZipCode = entry.ZipCode,
             City = entry.City,
             Street = entry.Street,
+            Title = entry.Title,
+            UserName = entry.UserName,
+            UserPassword = entry.UserPassword,
+            Comments = entry.Comments,
             Latitude = entry.Latitude,
             Longitude = entry.Longitude,
             MaxDistance = entry.MaxDistance,

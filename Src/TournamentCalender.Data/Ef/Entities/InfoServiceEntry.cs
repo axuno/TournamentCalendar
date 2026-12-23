@@ -5,7 +5,7 @@ namespace TournamentCalendar.Data.Ef.Entities;
 /// <summary>
 /// The persistence model of dbo.InfoService.
 /// Guid and CountryId are <see langword="null"/> if they are NULL in the table.
-/// Title, UserName, UserPassword and Comments are never changed by the repository, so their stored values are kept on update.
+/// Title, UserName, UserPassword and Comments are not set by the public forms. They are carried in the domain model, so updates keep their stored values.
 /// </summary>
 public class InfoServiceEntry
 {
