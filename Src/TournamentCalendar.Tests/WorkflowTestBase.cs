@@ -11,8 +11,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
-using TournamentCalendar.Data;
+using TournamentCalendar.Data.Ef;
 
 namespace TournamentCalendar.Tests;
 
@@ -28,7 +29,6 @@ public abstract class WorkflowTestBase
     private IWebProxy _originalProxy = null!;
     protected string MailDirectory = null!;
     protected WebApplicationFactory<Program> Factory = null!;
-    protected IDbContext DbContext = null!;
     protected HttpClient Client = null!;
 
     [OneTimeSetUp]
@@ -66,7 +66,6 @@ public abstract class WorkflowTestBase
                     }
                 });
             }));
-        DbContext = Factory.Services.GetRequiredService<IDbContext>();
     }
 
     [OneTimeTearDown]
@@ -88,6 +87,13 @@ public abstract class WorkflowTestBase
 
     [TearDown]
     public void DisposeClient() => Client.Dispose();
+
+    /// <summary>
+    /// Creates a context with the connection configured for the application. The caller disposes it.
+    /// </summary>
+    protected AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>()
+        .UseSqlServer(Factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("TournamentsMsSql"))
+        .Options);
 
     protected static async Task<string> Html(HttpResponseMessage response)
     {

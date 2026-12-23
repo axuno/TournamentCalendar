@@ -1,19 +1,19 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using SD.LLBLGen.Pro.ORMSupportClasses;
 using TournamentCalendar.Collecting;
 using TournamentCalendar.Data;
+using TournamentCalendar.Data.Ef.Entities;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Services;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Tests;
 
 /// <summary>
 /// Records the behavior of the tournament calendar (enter, change, approve, display) from HTTP request to
-/// database row. The tests do not use the types which are subject to the migration away from LLBLGen Pro.
+/// database row.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -93,7 +93,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
         await PostEntry(Form("user"));
 
         Assert.That(InputTag(formHtml, "ShowTournament"), hasCheckbox ? Is.Not.Empty : Is.Empty);
-        Assert.That(Fetch("user")!.CreatedByUser, Is.EqualTo(expected));
+        Assert.That(Fetch("user")!.CreatedByUser ?? string.Empty, Is.EqualTo(expected));
     }
 
     [Test]
@@ -105,7 +105,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
         await PostEntry(form);
 
         var row = Fetch("empty")!;
-        Assert.That(new[] { row.Email, row.Website, row.Info }, Has.All.EqualTo(string.Empty));
+        Assert.That(new[] { row.Email ?? string.Empty, row.Website ?? string.Empty, row.Info ?? string.Empty }, Has.All.EqualTo(string.Empty));
     }
 
     [Test]
@@ -448,7 +448,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
         await PostEntry(form);
 
         var row = Fetch("clear")!;
-        Assert.That(new[] { row.Email, row.Website, row.Info }, Has.All.EqualTo(string.Empty));
+        Assert.That(new[] { row.Email ?? string.Empty, row.Website ?? string.Empty, row.Info ?? string.Empty }, Has.All.EqualTo(string.Empty));
     }
 
     [Test]
@@ -477,7 +477,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
 
         var row = Fetch("null")!;
         Assert.That(row.Venue, Is.EqualTo("Neue Halle"));
-        Assert.That(new[] { "Special", "PostedByPassword", "CreatedByUser", "AttachmentFile" }.Select(n => row.Fields[n].CurrentValue), Has.All.Null);
+        Assert.That(new[] { row.Special, row.PostedByPassword, row.CreatedByUser, row.AttachmentFile }, Has.All.Null);
     }
 
     [TestCase("Street", "Neuweg 9", true)]
@@ -494,7 +494,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
         await PostEntry(form);
 
         var row = Fetch("geo")!;
-        Assert.That(row.Fields[field].CurrentValue, Is.EqualTo(value.Trim()));
+        Assert.That(typeof(CalendarEntry).GetProperty(field)!.GetValue(row), Is.EqualTo(value.Trim()));
         Assert.That(Proxy.RequestedHosts, Is.EqualTo(isRequested ? new[] { "maps.googleapis.com" } : Array.Empty<string>()));
         Assert.That((row.Latitude, row.Longitude), Is.EqualTo(isRequested ? ((double?) null, (double?) null) : (48.1, 11.5)),
             "The coordinates of the old address are not kept for a new one");
@@ -777,22 +777,23 @@ public class CalendarWorkflowTests : WorkflowTestBase
     [Test]
     public async Task Newsletter_Show_DoesNotCreateRow()
     {
-        using var da = DbContext.GetNewAdapter();
-        var before = da.GetDbCount(new EntityCollection<SentNewsletterEntity>(), null);
+        using var db = NewDb();
+        var before = db.SentNewsletters.Count();
 
         var html = await Html(await Client.GetAsync("/nl/show"));
 
         Assert.That(html, Is.EqualTo("show"));
-        Assert.That(da.GetDbCount(new EntityCollection<SentNewsletterEntity>(), null), Is.EqualTo(before));
+        Assert.That(db.SentNewsletters.Count(), Is.EqualTo(before));
     }
 
     [Test]
     public async Task Newsletter_ContainsEntriesModifiedSinceLastNewsletter()
     {
-        using var da = DbContext.GetNewAdapter();
-        Assume.That(da.GetDbCount(new EntityCollection<SentNewsletterEntity>(), null), Is.Zero, "Requires an empty SentNewsletters table");
-        var newsletter = new SentNewsletterEntity { StartedOn = new DateTime(2090, 1, 1), CompletedOn = new DateTime(2090, 1, 1), NumOfTournaments = 0, NumOfRecipients = 0 };
-        await da.SaveEntityAsync(newsletter, true);
+        using var db = NewDb();
+        Assume.That(db.SentNewsletters.Count(), Is.Zero, "Requires an empty SentNewsletters table");
+        var newsletter = new SentNewsletter { StartedOn = new DateTime(2090, 1, 1), CompletedOn = new DateTime(2090, 1, 1), NumOfTournaments = 0, NumOfRecipients = 0 };
+        db.SentNewsletters.Add(newsletter);
+        await db.SaveChangesAsync();
 
         try
         {
@@ -809,7 +810,8 @@ public class CalendarWorkflowTests : WorkflowTestBase
         }
         finally
         {
-            await da.DeleteEntityAsync(newsletter);
+            db.SentNewsletters.Remove(newsletter);
+            await db.SaveChangesAsync();
         }
     }
 
@@ -878,11 +880,11 @@ public class CalendarWorkflowTests : WorkflowTestBase
         ["Captcha"] = CaptchaText
     };
 
-    private static Dictionary<string, string> Form(CalendarEntity e) => new()
+    private static Dictionary<string, string> Form(CalendarEntry e) => new()
     {
-        ["Guid"] = e.Guid,
-        ["TournamentName"] = e.TournamentName,
-        ["Organizer"] = e.Organizer,
+        ["Guid"] = e.Guid ?? string.Empty,
+        ["TournamentName"] = e.TournamentName ?? string.Empty,
+        ["Organizer"] = e.Organizer ?? string.Empty,
         ["DateFromText"] = e.DateFrom.ToString(DateFormat),
         ["TimeFrom"] = e.DateFrom.ToString("HH:mm"),
         ["DateToText"] = e.DateTo.ToString(DateFormat),
@@ -896,26 +898,26 @@ public class CalendarWorkflowTests : WorkflowTestBase
         ["PlayingAbilityFrom"] = e.PlayingAbilityFrom.ToString(),
         ["PlayingAbilityTo"] = e.PlayingAbilityTo.ToString(),
         ["Surface"] = e.Surface.ToString(),
-        ["Venue"] = e.Venue,
-        ["CountryId"] = e.CountryId,
-        ["PostalCode"] = e.PostalCode,
-        ["City"] = e.City,
-        ["Street"] = e.Street,
-        ["ContactAddress"] = e.ContactAddress,
-        ["Email"] = e.Email,
-        ["Website"] = e.Website,
+        ["Venue"] = e.Venue ?? string.Empty,
+        ["CountryId"] = e.CountryId ?? string.Empty,
+        ["PostalCode"] = e.PostalCode ?? string.Empty,
+        ["City"] = e.City ?? string.Empty,
+        ["Street"] = e.Street ?? string.Empty,
+        ["ContactAddress"] = e.ContactAddress ?? string.Empty,
+        ["Email"] = e.Email ?? string.Empty,
+        ["Website"] = e.Website ?? string.Empty,
         ["EntryFee"] = $"{e.EntryFee:0.00}",
         ["Bond"] = $"{e.Bond:0.00}",
-        ["Info"] = e.Info,
-        ["PostedByName"] = e.PostedByName,
-        ["PostedByEmail"] = e.PostedByEmail,
+        ["Info"] = e.Info ?? string.Empty,
+        ["PostedByName"] = e.PostedByName ?? string.Empty,
+        ["PostedByEmail"] = e.PostedByEmail ?? string.Empty,
         ["ShowTournament"] = "true",
         ["Captcha"] = CaptchaText
     };
 
-    private CalendarEntity Insert(string name, bool isApproved = true, bool isDeleted = false, bool withNulls = false, DateTime? modifiedOn = null, string? postalCode = null)
+    private CalendarEntry Insert(string name, bool isApproved = true, bool isDeleted = false, bool withNulls = false, DateTime? modifiedOn = null, string? postalCode = null)
     {
-        var entity = new CalendarEntity
+        var entity = new CalendarEntry
         {
             Guid = Guid.NewGuid().ToString("N"),
             TournamentName = "Alt-Cup",
@@ -955,19 +957,14 @@ public class CalendarWorkflowTests : WorkflowTestBase
             ApprovedOn = isApproved ? LongAgo : null,
             DeletedOn = isDeleted ? LongAgo : null
         };
-        using var da = DbContext.GetNewAdapter();
-        Assert.That(da.SaveEntity(entity, true), Is.True, "Test setup: insert failed");
+        using (var db = NewDb())
+        {
+            db.CalendarEntries.Add(entity);
+            Assert.That(db.SaveChanges(), Is.EqualTo(1), "Test setup: insert failed");
+        }
 
         if (withNulls)
         {
-            // The database default for omitted values is an empty string
-            var values = new CalendarEntity();
-            foreach (var column in new[] { "Email", "Website", "PostedByPassword", "CreatedByUser", "AttachmentFile", "Special" })
-            {
-                values.Fields[column].CurrentValue = null;
-                values.Fields[column].IsChanged = true;
-            }
-            da.UpdateEntitiesDirectly(values, new RelationPredicateBucket(CalendarFields.Id == entity.Id));
             entity = Fetch(name)!;
             Assert.That(NullColumns(entity), Is.Not.Empty, "Test setup: columns are not NULL");
         }
@@ -975,22 +972,22 @@ public class CalendarWorkflowTests : WorkflowTestBase
         return entity;
     }
 
-    private CalendarEntity? Fetch(string name)
+    private CalendarEntry? Fetch(string name)
     {
-        var entity = new CalendarEntity();
-        using var da = DbContext.GetNewAdapter();
-        return da.FetchEntityUsingUniqueConstraint(entity, new PredicateExpression(CalendarFields.PostedByEmail == $"ct-{RunId}-{name}@example.org")) ? entity : null;
+        var email = $"ct-{RunId}-{name}@example.org";
+        using var db = NewDb();
+        return db.CalendarEntries.AsNoTracking().FirstOrDefault(e => e.PostedByEmail == email);
     }
 
     private ValueTask PurgeCache() => CalendarCachePurge.PurgeAsync(Factory.Services);
 
-    private static string NullColumns(CalendarEntity e)
+    private static string NullColumns(CalendarEntry e)
     {
-        return string.Join(",", Enumerable.Range(0, e.Fields.Count).Select(i => e.Fields[i])
-            .Where(f => f.DataType == typeof(string) && f.CurrentValue is null).Select(f => f.Name));
+        return string.Join(",", typeof(CalendarEntry).GetProperties()
+            .Where(p => p.PropertyType == typeof(string) && p.GetValue(e) is null).Select(p => p.Name));
     }
 
-    private static string Describe(CalendarEntity? e)
+    private static string Describe(CalendarEntry? e)
     {
         return e is null
             ? "<no row>"

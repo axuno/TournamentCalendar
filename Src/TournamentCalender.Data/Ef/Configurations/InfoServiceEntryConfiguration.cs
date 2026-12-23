@@ -20,6 +20,7 @@ public class InfoServiceEntryConfiguration : IEntityTypeConfiguration<InfoServic
         builder.Property(i => i.Guid).HasColumnType("nvarchar(64)").HasMaxLength(InfoServiceRegistration.GuidMaxLength);
         builder.Property(i => i.Email).HasColumnType("nvarchar(50)").HasMaxLength(InfoServiceRegistration.EmailMaxLength).IsRequired();
         builder.Property(i => i.Gender).HasColumnType("nvarchar(50)").HasMaxLength(InfoServiceRegistration.GenderMaxLength).IsRequired();
+        builder.Property(i => i.Title).HasColumnType("nvarchar(30)").HasMaxLength(30).IsRequired();
         builder.Property(i => i.FirstName).HasColumnType("nvarchar(50)").HasMaxLength(InfoServiceRegistration.FirstNameMaxLength).IsRequired();
         builder.Property(i => i.LastName).HasColumnType("nvarchar(50)").HasMaxLength(InfoServiceRegistration.LastNameMaxLength).IsRequired();
         builder.Property(i => i.CountryId).HasColumnType("nvarchar(2)").HasMaxLength(InfoServiceRegistration.CountryIdMaxLength);
@@ -30,6 +31,10 @@ public class InfoServiceEntryConfiguration : IEntityTypeConfiguration<InfoServic
         builder.Property(i => i.Latitude).HasColumnType("float");
         builder.Property(i => i.Longitude).HasColumnType("float");
         builder.Property(i => i.MaxDistance).HasColumnType("int");
+
+        builder.Property(i => i.UserName).HasColumnType("nvarchar(50)").HasMaxLength(50).IsRequired();
+        builder.Property(i => i.UserPassword).HasColumnType("nvarchar(50)").HasMaxLength(50).IsRequired();
+        builder.Property(i => i.Comments).HasColumnType("nvarchar(255)").HasMaxLength(255).IsRequired();
 
         builder.Property(i => i.SubscribedOn).HasColumnType("datetime").IsRequired();
         builder.Property(i => i.ModifiedOn).HasColumnType("datetime").IsRequired();

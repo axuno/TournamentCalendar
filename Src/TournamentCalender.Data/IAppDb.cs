@@ -7,11 +7,6 @@ namespace TournamentCalendar.Data;
 /// </summary>
 public interface IAppDb
 {
-    /// <summary>
-    /// The <see cref="IDbContext"/> instance to be used to access the repositories.
-    /// </summary>
-    IDbContext DbContext { get; }
-
     ICalendarRepository CalendarRepository { get; }
     ICountriesRepository CountriesRepository { get; }
     IInfoServiceRepository InfoServiceRepository { get; }

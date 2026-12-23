@@ -1,18 +1,17 @@
+using System.Reflection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
-using SD.LLBLGen.Pro.ORMSupportClasses;
-using TournamentCalender.Data;
 using TournamentCalendar.Data;
 using TournamentCalendar.Data.Caching;
 using TournamentCalendar.Data.Ef;
-using TournamentCalendar.Data.LlbGen;
+using TournamentCalendar.Data.Ef.Entities;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Domain.Repositories;
 using TournamentCalendar.Models.Newsletter;
 using TournamentCalendar.Services;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Tests;
 
@@ -60,11 +59,8 @@ public class RepositoryInterfaceTests
     [Test]
     public async Task Countries_GetCountriesList_MapsAllColumns()
     {
-        var expected = new CountryEntity("AD");
-        using (var da = _appDb.DbContext.GetNewAdapter())
-        {
-            Assert.That(da.FetchEntity(expected), Is.True);
-        }
+        await using var db = NewDb();
+        var expected = await db.Countries.SingleAsync(c => c.Id == "AD");
 
         var country = (await _appDb.CountriesRepository.GetCountriesList(["AD"], CancellationToken.None)).Single();
 
@@ -121,7 +117,7 @@ public class RepositoryInterfaceTests
         }
         finally
         {
-            await DeleteNewsletters(n => n.StartedOn == NewsletterMarker);
+            await DeleteNewsletters(NewsletterMarker);
         }
     }
 
@@ -225,14 +221,14 @@ public class RepositoryInterfaceTests
             Assert.That(await repository.Save(tournament, CancellationToken.None), Is.True);
             Assert.That(tournament.Id, Is.GreaterThan(0));
             Assert.That(repository.GetTournamentByGuid(tournament.Guid), Is.EqualTo(tournament).UsingPropertiesComparer());
-            Assert.That(NullColumns(tournament.Id), hasOptionalValues ? Is.Empty : Is.EquivalentTo(OptionalTextColumns));
+            Assert.That(await NullColumns(tournament.Id), hasOptionalValues ? Is.Empty : Is.EquivalentTo(OptionalTextColumns));
 
             changed.Id = tournament.Id;
             Assert.That(await repository.Save(changed, CancellationToken.None), Is.True);
             Assert.That(changed.Id, Is.EqualTo(tournament.Id));
             Assert.That(repository.GetTournamentByGuid(tournament.Guid), Is.Null);
             Assert.That(repository.GetTournamentByGuid(changed.Guid), Is.EqualTo(changed).UsingPropertiesComparer());
-            Assert.That(NullColumns(changed.Id), hasOptionalValues ? Is.EquivalentTo(OptionalTextColumns) : Is.Empty);
+            Assert.That(await NullColumns(changed.Id), hasOptionalValues ? Is.EquivalentTo(OptionalTextColumns) : Is.Empty);
         }
         finally
         {
@@ -261,17 +257,17 @@ public class RepositoryInterfaceTests
             Assert.That(await _appDb.CalendarRepository.Save(tournament, CancellationToken.None), Is.True);
             if (!isNull)
             {
-                using var da = _appDb.DbContext.GetNewAdapter();
-                da.UpdateEntitiesDirectly(new CalendarEntity { Special = string.Empty, Info = string.Empty },
-                    new RelationPredicateBucket(CalendarFields.Id == tournament.Id));
+                await using var db = NewDb();
+                await db.CalendarEntries.Where(e => e.Id == tournament.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.Special, string.Empty).SetProperty(e => e.Info, string.Empty));
             }
-            var before = NullColumns(tournament.Id);
+            var before = await NullColumns(tournament.Id);
             Assert.That(before, Has.Length.EqualTo(OptionalTextColumns.Length - (isNull ? 0 : 2)), "Test setup");
 
             tournament.TournamentName = "Changed";
             Assert.That(await _appDb.CalendarRepository.Save(tournament, CancellationToken.None), Is.True);
 
-            Assert.That(NullColumns(tournament.Id), Is.EquivalentTo(before));
+            Assert.That(await NullColumns(tournament.Id), Is.EquivalentTo(before));
         }
         finally
         {
@@ -404,21 +400,25 @@ public class RepositoryInterfaceTests
         };
     }
 
-    private string[] NullColumns(long tournamentId)
+    private AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>()
+        .UseSqlServer(_factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("TournamentsMsSql"))
+        .Options);
+
+    private async Task<string[]> NullColumns(long tournamentId)
     {
-        var entity = new CalendarEntity();
-        using var da = _appDb.DbContext.GetNewAdapter();
-        Assert.That(da.FetchEntityUsingUniqueConstraint(entity, new PredicateExpression(CalendarFields.Id == tournamentId)), Is.True);
-        return Enumerable.Range(0, entity.Fields.Count).Select(i => entity.Fields[i])
-            .Where(f => f.DataType == typeof(string) && f.CurrentValue is null).Select(f => f.Name).ToArray();
+        await using var db = NewDb();
+        var entity = await db.CalendarEntries.AsNoTracking().SingleAsync(e => e.Id == tournamentId);
+        return typeof(CalendarEntry).GetProperties()
+            .Where(p => p.PropertyType == typeof(string) && p.GetValue(entity) is null)
+            .Select(p => p.Name).ToArray();
     }
 
     private async Task DeleteTournaments(params Tournament[] tournaments)
     {
-        using var da = _appDb.DbContext.GetNewAdapter();
+        await using var db = NewDb();
         foreach (var tournament in tournaments)
         {
-            da.DeleteEntitiesDirectly(typeof(CalendarEntity), new RelationPredicateBucket(CalendarFields.Guid == tournament.Guid));
+            await db.CalendarEntries.Where(e => e.Guid == tournament.Guid).ExecuteDeleteAsync();
         }
         await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
@@ -451,7 +451,7 @@ public class RepositoryInterfaceTests
         finally
         {
             // The table was empty before, so every row was created by this test
-            await DeleteNewsletters(_ => true);
+            await DeleteNewsletters();
         }
     }
 
@@ -481,16 +481,19 @@ public class RepositoryInterfaceTests
         finally
         {
             // The table was empty before, so every row was created by this test
-            await DeleteNewsletters(_ => true);
+            await DeleteNewsletters();
         }
     }
 
-    private async Task DeleteNewsletters(Func<SentNewsletterEntity, bool> filter)
+    private async Task DeleteNewsletters(DateTime? startedOn = null)
     {
-        var repository = new SentNewsletterRepository(_appDb.DbContext);
-        foreach (var entity in (await repository.GetLastNewsletters(CancellationToken.None)).Where(filter))
+        await using var db = NewDb();
+        var query = db.SentNewsletters.AsQueryable();
+        if (startedOn is { } marker)
         {
-            await repository.Delete(entity, CancellationToken.None);
+            query = query.Where(n => n.StartedOn == marker);
         }
+
+        await query.ExecuteDeleteAsync();
     }
 }

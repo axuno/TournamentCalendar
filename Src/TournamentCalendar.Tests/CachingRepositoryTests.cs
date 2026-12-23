@@ -4,7 +4,7 @@ using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
 using TournamentCalendar.Data;
 using TournamentCalendar.Data.Caching;
-using TournamentCalendar.Data.LlbGen;
+using TournamentCalendar.Data.Ef;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Domain.Repositories;
 
@@ -73,7 +73,7 @@ public class CachingRepositoryTests
     public async Task CalendarCache_DirectWriteStaysHidden_UntilSaveThroughDecorator()
     {
         var decorator = _appDb.CalendarRepository;
-        var raw = new LlbGenCalendarRepository(_appDb.DbContext);
+        var raw = new EfCalendarRepository(_scope.ServiceProvider.GetRequiredService<AppDbContext>());
         var tournament = NewActiveTournament();
 
         // Fill the cache, then write around it: no purge happens on the raw repository

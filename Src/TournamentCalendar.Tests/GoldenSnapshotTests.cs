@@ -1,12 +1,10 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
-using SD.LLBLGen.Pro.ORMSupportClasses;
-using TournamentCalender.Data;
-using TournamentCalendar.Data;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
-using TournamentCalendarDAL.Linq;
+using TournamentCalendar.Data.Ef;
+using TournamentCalendar.Domain.Models;
 
 namespace TournamentCalendar.Tests;
 
@@ -26,12 +24,6 @@ public class GoldenSnapshotTests
     private const string CalendarPostalCode = "ctgolden";
 
     private TournamentAppFactory _factory = null!;
-    private IDbContext _dbContext = null!;
-    private CountriesRepository _countries = null!;
-    private SentNewsletterRepository _newsletters = null!;
-    private InfoServiceRepository _infoService = null!;
-    private CalendarRepository _calendar = null!;
-    private GenericRepository _generic = null!;
     private long _surfaceId;
     private long _strength;
 
@@ -39,17 +31,10 @@ public class GoldenSnapshotTests
     public void GlobalSetup()
     {
         _factory = new TournamentAppFactory(Environments.Development);
-        _dbContext = _factory.Services.GetRequiredService<IDbContext>();
-        _countries = new CountriesRepository(_dbContext);
-        _newsletters = new SentNewsletterRepository(_dbContext);
-        _infoService = new InfoServiceRepository(_dbContext);
-        _calendar = new CalendarRepository(_dbContext);
-        _generic = new GenericRepository(_dbContext);
 
-        using var da = _dbContext.GetNewAdapter();
-        var metaData = new LinqMetaData(da);
-        _surfaceId = metaData.Surface.Select(s => s.Id).First();
-        _strength = metaData.PlayingAbility.OrderBy(p => p.Strength).Select(p => p.Strength).First();
+        using var db = NewDb();
+        _surfaceId = db.Surfaces.Select(s => s.Id).First();
+        _strength = db.PlayingAbilities.OrderBy(p => p.Strength).Select(p => p.Strength).First();
     }
 
     [OneTimeTearDown]
@@ -68,8 +53,8 @@ public class GoldenSnapshotTests
     [Test]
     public async Task CountriesList_ForThreeIds_MatchesGolden()
     {
-        var countries = new EntityCollection<CountryEntity>();
-        await _countries.GetCountriesList(countries, ["AD", "AE", "AF"], CancellationToken.None);
+        using var db = NewDb();
+        var countries = await new EfCountriesRepository(db).GetCountriesList(["AD", "AE", "AF"], CancellationToken.None);
 
         var snapshot = countries
             .OrderBy(c => c.Id)
@@ -82,23 +67,22 @@ public class GoldenSnapshotTests
     [Test]
     public async Task SentNewsletters_LastFour_MatchesGolden()
     {
-        var inserted = new List<SentNewsletterEntity>();
+        using var db = NewDb();
+        var repository = new EfSentNewsletterRepository(db);
         try
         {
             for (var day = 1; day <= 4; day++)
             {
-                var entity = new SentNewsletterEntity
+                await repository.Add(new SentNewsletter
                 {
                     StartedOn = new DateTime(2099, 1, day, 10, 0, 0),
                     CompletedOn = new DateTime(2099, 1, day, 10, 30, 0),
                     NumOfTournaments = day,
                     NumOfRecipients = day * 10
-                };
-                inserted.Add(entity);
-                await _generic.Save(entity, false, CancellationToken.None);
+                }, CancellationToken.None);
             }
 
-            var newsletters = await _newsletters.GetLastNewsletters(CancellationToken.None);
+            var newsletters = await repository.GetLastNewsletters(CancellationToken.None);
             var snapshot = newsletters
                 .Select(n => new { n.StartedOn, n.CompletedOn, n.NumOfTournaments, n.NumOfRecipients })
                 .ToList();
@@ -107,10 +91,7 @@ public class GoldenSnapshotTests
         }
         finally
         {
-            foreach (var entity in inserted)
-            {
-                await _generic.Delete(entity, CancellationToken.None);
-            }
+            await DeleteNewslettersFromTestYearAsync();
         }
     }
 
@@ -118,30 +99,23 @@ public class GoldenSnapshotTests
     public async Task InfoServiceSubscriber_ByGuid_MatchesGolden()
     {
         await DeleteInfoServiceIfPresentAsync();
-        var entity = new InfoServiceEntity
-        {
-            Guid = SubscriberGuid,
-            Email = SubscriberEmail,
-            UserName = string.Empty,
-            UserPassword = string.Empty,
-            Gender = "F",
-            Title = string.Empty,
-            FirstName = "Golden",
-            LastName = "Fixture",
-            ZipCode = string.Empty,
-            City = string.Empty,
-            Street = string.Empty,
-            Comments = string.Empty,
-            SubscribedOn = new DateTime(2099, 1, 1, 9, 0, 0),
-            ModifiedOn = new DateTime(2099, 1, 1, 9, 0, 0),
-            ConfirmedOn = new DateTime(2099, 1, 2, 9, 0, 0)
-        };
+        using var db = NewDb();
+        var repository = new EfInfoServiceRepository(db);
         try
         {
-            await _generic.Save(entity, true, CancellationToken.None);
+            await repository.Save(new InfoServiceRegistration
+            {
+                Guid = SubscriberGuid,
+                Email = SubscriberEmail,
+                Gender = "F",
+                FirstName = "Golden",
+                LastName = "Fixture",
+                SubscribedOn = new DateTime(2099, 1, 1, 9, 0, 0),
+                ModifiedOn = new DateTime(2099, 1, 1, 9, 0, 0),
+                ConfirmedOn = new DateTime(2099, 1, 2, 9, 0, 0)
+            }, CancellationToken.None);
 
-            var fetched = new InfoServiceEntity();
-            Assert.That(_infoService.GetRegistrationByGuid(fetched, SubscriberGuid), Is.True);
+            var fetched = repository.GetRegistrationByGuid(SubscriberGuid) ?? throw new InvalidOperationException("Saved registration was not found");
             var snapshot = new { fetched.Guid, fetched.Email, fetched.Gender, fetched.FirstName, fetched.LastName, fetched.ConfirmedOn };
 
             GoldenFile.AssertMatches(snapshot, "InfoServiceSubscriber");
@@ -156,36 +130,36 @@ public class GoldenSnapshotTests
     public async Task CalendarTournament_ByGuid_MatchesGolden()
     {
         await DeleteCalendarIfPresentAsync();
-        var entity = new CalendarEntity
-        {
-            Guid = CalendarGuid,
-            TournamentName = "Golden Fixture Cup",
-            DateFrom = new DateTime(2099, 5, 1),
-            DateTo = new DateTime(2099, 5, 2),
-            ClosingDate = new DateTime(2099, 4, 20),
-            CountryId = "AD",
-            PostalCode = CalendarPostalCode,
-            NumOfTeams = 8,
-            NumPlayersMale = 6,
-            NumPlayersFemale = 6,
-            IsMinPlayersMale = false,
-            IsMinPlayersFemale = false,
-            Surface = _surfaceId,
-            PlayingAbilityFrom = _strength,
-            PlayingAbilityTo = _strength,
-            EntryFee = 10m,
-            Bond = 5m,
-            CreatedOn = DateTime.Now,
-            ModifiedOn = DateTime.Now,
-            ApprovedOn = new DateTime(2099, 4, 1, 12, 0, 0),
-            DeletedOn = null
-        };
+        using var db = NewDb();
+        var repository = new EfCalendarRepository(db);
         try
         {
-            await _calendar.Save(entity, true, CancellationToken.None);
+            await repository.Save(new Tournament
+            {
+                Guid = CalendarGuid,
+                TournamentName = "Golden Fixture Cup",
+                DateFrom = new DateTime(2099, 5, 1),
+                DateTo = new DateTime(2099, 5, 2),
+                ClosingDate = new DateTime(2099, 4, 20),
+                CountryId = "AD",
+                PostalCode = CalendarPostalCode,
+                NumOfTeams = 8,
+                NumPlayersMale = 6,
+                NumPlayersFemale = 6,
+                IsMinPlayersMale = false,
+                IsMinPlayersFemale = false,
+                Surface = _surfaceId,
+                PlayingAbilityFrom = _strength,
+                PlayingAbilityTo = _strength,
+                EntryFee = 10m,
+                Bond = 5m,
+                CreatedOn = DateTime.Now,
+                ModifiedOn = DateTime.Now,
+                ApprovedOn = new DateTime(2099, 4, 1, 12, 0, 0),
+                DeletedOn = null
+            }, CancellationToken.None);
 
-            var fetched = new CalendarEntity();
-            Assert.That(_calendar.GetTournamentByGuid(fetched, CalendarGuid, CancellationToken.None), Is.True);
+            var fetched = repository.GetTournamentByGuid(CalendarGuid) ?? throw new InvalidOperationException("Saved tournament was not found");
             var snapshot = new
             {
                 fetched.Guid,
@@ -211,25 +185,26 @@ public class GoldenSnapshotTests
         }
     }
 
+    private AppDbContext NewDb() => new(new DbContextOptionsBuilder<AppDbContext>()
+        .UseSqlServer(_factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("TournamentsMsSql"))
+        .Options);
+
+    private async Task DeleteNewslettersFromTestYearAsync()
+    {
+        using var db = NewDb();
+        await db.SentNewsletters.Where(n => n.StartedOn.Year == 2099).ExecuteDeleteAsync();
+    }
+
     private async Task DeleteInfoServiceIfPresentAsync()
     {
-        var existing = new InfoServiceEntity();
-        if (_infoService.GetRegistrationByGuid(existing, SubscriberGuid))
-        {
-            await _generic.Delete(existing, CancellationToken.None);
-        }
+        using var db = NewDb();
+        await db.InfoServiceEntries.Where(e => e.Guid == SubscriberGuid).ExecuteDeleteAsync();
     }
 
     private async Task DeleteCalendarIfPresentAsync()
     {
-        var existing = new CalendarEntity();
-        if (_calendar.GetTournamentByGuid(existing, CalendarGuid, CancellationToken.None))
-        {
-            using (var da = _dbContext.GetNewAdapter())
-            {
-                await da.DeleteEntityAsync(existing, CancellationToken.None);
-            }
-        }
+        using var db = NewDb();
+        await db.CalendarEntries.Where(c => c.Guid == CalendarGuid).ExecuteDeleteAsync();
         await CalendarCachePurge.PurgeAsync(_factory.Services);
     }
 }

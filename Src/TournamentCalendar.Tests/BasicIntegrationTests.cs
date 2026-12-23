@@ -51,14 +51,6 @@ public class BasicIntegrationTests
                         configurationBuilder.SetBasePath(absoluteConfigurationPath);
                         configurationBuilder.AddJsonStream(new MemoryStream(Encoding.ASCII.GetBytes(_credentials)));
                     });
-                    builder.ConfigureServices((context, services) =>
-                    {
-                        var dbContext = new DbContext();
-                        context.Configuration.Bind(nameof(DbContext), dbContext);
-                        dbContext.ConnectionString = context.Configuration.GetConnectionString(dbContext.ConnectionKey)!;
-
-                        services.AddSingleton<IDbContext>(dbContext);
-                    });
                     builder.ConfigureTestServices(services =>
                     {
                         services.AddAntiforgery(t =>

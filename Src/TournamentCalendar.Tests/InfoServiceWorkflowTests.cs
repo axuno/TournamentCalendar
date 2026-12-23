@@ -1,16 +1,15 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
 using NUnit.Framework;
-using SD.LLBLGen.Pro.ORMSupportClasses;
+using TournamentCalendar.Data.Ef.Entities;
 using TournamentCalendar.Services;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Tests;
 
 /// <summary>
 /// Records the behavior of the Volley-News workflow (register, change, approve, unsubscribe) from HTTP request to
-/// database row. The tests do not use the types which are subject to the migration away from LLBLGen Pro.
+/// database row.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -329,7 +328,7 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
         await PostEntry(form);
 
         var row = Fetch(existing.Email)!;
-        Assert.That(row.Fields[field].CurrentValue, Is.EqualTo(value.Trim()));
+        Assert.That(typeof(InfoServiceEntry).GetProperty(field)!.GetValue(row), Is.EqualTo(value.Trim()));
         Assert.That(Proxy.RequestedHosts, Is.EqualTo(isGeocoded ? new[] { "maps.googleapis.com" } : Array.Empty<string>()));
         // Coordinates of a changed address are cleared, if geocoding fails
         Assert.That((row.Latitude, row.Longitude), Is.EqualTo(isGeocoded ? ((double?) null, (double?) null) : (48.1, 11.5)));
@@ -346,9 +345,10 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
             existing.ZipCode = existing.City = string.Empty;
             existing.CountryId = null;
         }
-        using (var da = DbContext.GetNewAdapter())
+        using (var db = NewDb())
         {
-            Assert.That(da.SaveEntity(existing, true), Is.True, "Test setup: update failed");
+            db.InfoServiceEntries.Update(existing);
+            Assert.That(db.SaveChanges(), Is.EqualTo(1), "Test setup: update failed");
         }
 
         await PostEntry(isAddressEntered ? Form(existing) : WithoutAddress(Form(existing)));
@@ -534,7 +534,7 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
         var existing = Insert(Email("unsub"), confirmedOn: LongAgo);
 
         var html = await Html(await Client.PostAsync("/volley-news/unsubscribe",
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["Guid"] = existing.Guid })));
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["Guid"] = existing.Guid ?? string.Empty })));
 
         Assert.That(html, Does.Contain("<strong>beendet</strong>"));
         Assert.That(Fetch(existing.Email), Is.Null);
@@ -581,18 +581,18 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
         ["Captcha"] = CaptchaText
     };
 
-    private static Dictionary<string, string> Form(InfoServiceEntity entity) => new()
+    private static Dictionary<string, string> Form(InfoServiceEntry entity) => new()
     {
-        ["Guid"] = entity.Guid,
-        ["Email"] = entity.Email,
-        ["Gender"] = entity.Gender,
-        ["FirstName"] = entity.FirstName,
-        ["LastName"] = entity.LastName,
+        ["Guid"] = entity.Guid ?? string.Empty,
+        ["Email"] = entity.Email ?? string.Empty,
+        ["Gender"] = entity.Gender ?? string.Empty,
+        ["FirstName"] = entity.FirstName ?? string.Empty,
+        ["LastName"] = entity.LastName ?? string.Empty,
         ["IsAddressEntered"] = "true",
-        ["CountryId"] = entity.CountryId,
-        ["ZipCode"] = entity.ZipCode,
-        ["City"] = entity.City,
-        ["Street"] = entity.Street,
+        ["CountryId"] = entity.CountryId ?? string.Empty,
+        ["ZipCode"] = entity.ZipCode ?? string.Empty,
+        ["City"] = entity.City ?? string.Empty,
+        ["Street"] = entity.Street ?? string.Empty,
         ["Captcha"] = CaptchaText
     };
 
@@ -623,9 +623,9 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
         ["UserPassword"] = "x"
     };
 
-    private InfoServiceEntity Insert(string email, DateTime? confirmedOn, int? maxDistance = 100)
+    private InfoServiceEntry Insert(string email, DateTime? confirmedOn, int? maxDistance = 100)
     {
-        var entity = new InfoServiceEntity
+        var entity = new InfoServiceEntry
         {
             Guid = Guid.NewGuid().ToString("N"),
             Email = email,
@@ -647,23 +647,25 @@ public class InfoServiceWorkflowTests : WorkflowTestBase
             ModifiedOn = LongAgo,
             ConfirmedOn = confirmedOn
         };
-        using var da = DbContext.GetNewAdapter();
-        Assert.That(da.SaveEntity(entity, true), Is.True, "Test setup: insert failed");
+        using (var db = NewDb())
+        {
+            db.InfoServiceEntries.Add(entity);
+            Assert.That(db.SaveChanges(), Is.EqualTo(1), "Test setup: insert failed");
+        }
         return entity;
     }
 
-    private InfoServiceEntity? Fetch(string email)
+    private InfoServiceEntry? Fetch(string email)
     {
-        var entity = new InfoServiceEntity();
-        using var da = DbContext.GetNewAdapter();
-        return da.FetchEntityUsingUniqueConstraint(entity, new PredicateExpression(InfoServiceFields.Email == email)) ? entity : null;
+        using var db = NewDb();
+        return db.InfoServiceEntries.AsNoTracking().FirstOrDefault(e => e.Email == email);
     }
 
-    private static string Describe(InfoServiceEntity? e)
+    private static string Describe(InfoServiceEntry? e)
     {
         return e is null
             ? "<no row>"
-            : FormattableString.Invariant($"{e.Gender}|{e.FirstName}|{e.LastName}|{e.Fields["CountryId"].CurrentValue ?? "<null>"}|{e.ZipCode}|{e.City}|{e.Street}|lat={e.Latitude}|lng={e.Longitude}|{e.MaxDistance}");
+            : FormattableString.Invariant($"{e.Gender}|{e.FirstName}|{e.LastName}|{e.CountryId ?? "<null>"}|{e.ZipCode}|{e.City}|{e.Street}|lat={e.Latitude}|lng={e.Longitude}|{e.MaxDistance}");
     }
 
     private async Task<HttpResponseMessage> PostEntryRaw(Dictionary<string, string> form)

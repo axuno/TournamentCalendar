@@ -4,7 +4,8 @@ namespace TournamentCalendar.Data.Ef.Entities;
 
 /// <summary>
 /// The persistence model of dbo.InfoService.
-/// Guid and CountryId are <see langword="null"/> if they are NULL in the table. The columns Title, UserName, UserPassword and Comments are not mapped, because the application does not use them.
+/// Guid and CountryId are <see langword="null"/> if they are NULL in the table.
+/// Title, UserName, UserPassword and Comments are never changed by the repository, so their stored values are kept on update.
 /// </summary>
 public class InfoServiceEntry
 {
@@ -15,6 +16,8 @@ public class InfoServiceEntry
     public string Email { get; set; } = string.Empty;
 
     public string Gender { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
 
     public string FirstName { get; set; } = string.Empty;
 
@@ -33,6 +36,12 @@ public class InfoServiceEntry
     public double? Longitude { get; set; }
 
     public int? MaxDistance { get; set; }
+
+    public string UserName { get; set; } = string.Empty;
+
+    public string UserPassword { get; set; } = string.Empty;
+
+    public string Comments { get; set; } = string.Empty;
 
     public DateTime SubscribedOn { get; set; }
 
