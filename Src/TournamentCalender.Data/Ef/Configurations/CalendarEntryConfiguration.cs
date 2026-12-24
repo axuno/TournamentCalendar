@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TournamentCalendar.Data.Ef.Entities;
-using TournamentCalendar.Domain.Models;
 
 namespace TournamentCalendar.Data.Ef.Configurations;
 
@@ -16,24 +15,24 @@ public class CalendarEntryConfiguration : IEntityTypeConfiguration<CalendarEntry
 
         builder.HasKey(c => c.Id);
 
-        builder.Property(c => c.Guid).HasColumnType("nvarchar(50)").HasMaxLength(Tournament.GuidMaxLength);
-        builder.Property(c => c.TournamentName).HasColumnType("nvarchar(255)").HasMaxLength(Tournament.TournamentNameMaxLength).IsRequired();
-        builder.Property(c => c.Venue).HasColumnType("nvarchar(100)").HasMaxLength(Tournament.VenueMaxLength);
-        builder.Property(c => c.CountryId).HasColumnType("nvarchar(2)").HasMaxLength(Tournament.CountryIdMaxLength).IsRequired();
-        builder.Property(c => c.PostalCode).HasColumnType("nvarchar(10)").HasMaxLength(Tournament.PostalCodeMaxLength);
-        builder.Property(c => c.City).HasColumnType("nvarchar(100)").HasMaxLength(Tournament.CityMaxLength);
-        builder.Property(c => c.Street).HasColumnType("nvarchar(100)").HasMaxLength(Tournament.StreetMaxLength);
-        builder.Property(c => c.Info).HasColumnType("nvarchar(2048)").HasMaxLength(Tournament.InfoMaxLength);
-        builder.Property(c => c.Organizer).HasColumnType("nvarchar(255)").HasMaxLength(Tournament.OrganizerMaxLength);
-        builder.Property(c => c.ContactAddress).HasColumnType("nvarchar(1024)").HasMaxLength(Tournament.ContactAddressMaxLength);
-        builder.Property(c => c.Email).HasColumnType("nvarchar(255)").HasMaxLength(Tournament.EmailMaxLength);
-        builder.Property(c => c.Website).HasColumnType("nvarchar(255)").HasMaxLength(Tournament.WebsiteMaxLength);
-        builder.Property(c => c.PostedByName).HasColumnType("nvarchar(50)").HasMaxLength(Tournament.PostedByNameMaxLength);
-        builder.Property(c => c.PostedByEmail).HasColumnType("nvarchar(255)").HasMaxLength(Tournament.PostedByEmailMaxLength);
-        builder.Property(c => c.PostedByPassword).HasColumnType("nvarchar(64)").HasMaxLength(Tournament.PostedByPasswordMaxLength);
-        builder.Property(c => c.CreatedByUser).HasColumnType("nvarchar(50)").HasMaxLength(Tournament.CreatedByUserMaxLength);
-        builder.Property(c => c.AttachmentFile).HasColumnType("nvarchar(512)").HasMaxLength(Tournament.AttachmentFileMaxLength);
-        builder.Property(c => c.Special).HasColumnType("nvarchar(512)").HasMaxLength(Tournament.SpecialMaxLength);
+        builder.Property(c => c.Guid).HasMaxLength(50);
+        builder.Property(c => c.TournamentName).HasMaxLength(255).IsRequired();
+        builder.Property(c => c.Venue).HasMaxLength(100);
+        builder.Property(c => c.CountryId).HasMaxLength(2).IsRequired();
+        builder.Property(c => c.PostalCode).HasMaxLength(10);
+        builder.Property(c => c.City).HasMaxLength(100);
+        builder.Property(c => c.Street).HasMaxLength(100);
+        builder.Property(c => c.Info).HasMaxLength(2048);
+        builder.Property(c => c.Organizer).HasMaxLength(255);
+        builder.Property(c => c.ContactAddress).HasMaxLength(1024);
+        builder.Property(c => c.Email).HasMaxLength(255);
+        builder.Property(c => c.Website).HasMaxLength(255);
+        builder.Property(c => c.PostedByName).HasMaxLength(50);
+        builder.Property(c => c.PostedByEmail).HasMaxLength(255);
+        builder.Property(c => c.PostedByPassword).HasMaxLength(64);
+        builder.Property(c => c.CreatedByUser).HasMaxLength(50);
+        builder.Property(c => c.AttachmentFile).HasMaxLength(512);
+        builder.Property(c => c.Special).HasMaxLength(512);
 
         builder.Property(c => c.DateFrom).HasColumnType("datetime").IsRequired();
         builder.Property(c => c.DateTo).HasColumnType("datetime").IsRequired();
@@ -51,11 +50,28 @@ public class CalendarEntryConfiguration : IEntityTypeConfiguration<CalendarEntry
         builder.Property(c => c.NumPlayersFemale).IsRequired();
         builder.Property(c => c.IsMinPlayersMale).IsRequired();
         builder.Property(c => c.IsMinPlayersFemale).IsRequired();
-        builder.Property(c => c.Surface).IsRequired();
-        builder.Property(c => c.PlayingAbilityFrom).IsRequired();
-        builder.Property(c => c.PlayingAbilityTo).IsRequired();
+        builder.Property(c => c.SurfaceId).HasColumnName("Surface").IsRequired();
+        builder.Property(c => c.PlayingAbilityFromId).HasColumnName("PlayingAbilityFrom").IsRequired();
+        builder.Property(c => c.PlayingAbilityToId).HasColumnName("PlayingAbilityTo").IsRequired();
 
         builder.Property(c => c.EntryFee).HasColumnType("decimal(5,2)").IsRequired();
         builder.Property(c => c.Bond).HasColumnType("decimal(5,2)").IsRequired();
+
+        // The DDL uses NO_ACTION for these keys, which is DeleteBehavior.Restrict.
+        builder.HasOne(c => c.Country).WithMany(c => c.Calendars)
+            .HasForeignKey(c => c.CountryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(c => c.Surface).WithMany(s => s.Calendars)
+            .HasForeignKey(c => c.SurfaceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(c => c.PlayingAbilityFrom).WithMany(p => p.CalendarsWithFromAbility)
+            .HasForeignKey(c => c.PlayingAbilityFromId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(c => c.PlayingAbilityTo).WithMany(p => p.CalendarsWithToAbility)
+            .HasForeignKey(c => c.PlayingAbilityToId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

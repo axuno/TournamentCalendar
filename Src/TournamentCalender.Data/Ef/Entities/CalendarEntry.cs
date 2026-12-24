@@ -44,11 +44,11 @@ public class CalendarEntry
 
     public bool IsMinPlayersFemale { get; set; }
 
-    public long Surface { get; set; }
+    public long SurfaceId { get; set; }
 
-    public long PlayingAbilityFrom { get; set; }
+    public long PlayingAbilityFromId { get; set; }
 
-    public long PlayingAbilityTo { get; set; }
+    public long PlayingAbilityToId { get; set; }
 
     public decimal EntryFee { get; set; }
 
@@ -83,4 +83,12 @@ public class CalendarEntry
     public DateTime? DeletedOn { get; set; }
 
     public DateTime? ApprovedOn { get; set; }
+
+    public CountryEntry Country { get; set; } = null!;
+
+    public TournamentSurfaceEntry Surface { get; set; } = null!;
+
+    public PlayingAbilityEntry PlayingAbilityFrom { get; set; } = null!;
+
+    public PlayingAbilityEntry PlayingAbilityTo { get; set; } = null!;
 }

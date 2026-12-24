@@ -75,7 +75,7 @@ public class CalendarRepository : ICalendarRepository
             .Where(c => c.DateFrom.Date == date
                         && c.CountryId == tournament.CountryId
                         && c.PostalCode == tournament.PostalCode
-                        && c.Surface == tournament.Surface
+                        && c.SurfaceId == tournament.Surface
                         && c.NumPlayersMale == tournament.NumPlayersMale
                         && c.NumPlayersFemale == tournament.NumPlayersFemale
                         && c.ApprovedOn != null
@@ -93,12 +93,14 @@ public class CalendarRepository : ICalendarRepository
 
     public async Task<IReadOnlyList<TournamentSurface>> GetSurfaces(CancellationToken cancellationToken)
     {
-        return await _dbContext.Surfaces.AsNoTracking().ToListAsync(cancellationToken);
+        var entries = await _dbContext.Surfaces.AsNoTracking().ToListAsync(cancellationToken);
+        return entries.Select(ToSurface).ToList();
     }
 
     public async Task<IReadOnlyList<PlayingAbility>> GetPlayingAbilities(CancellationToken cancellationToken)
     {
-        return await _dbContext.PlayingAbilities.AsNoTracking().ToListAsync(cancellationToken);
+        var entries = await _dbContext.PlayingAbilities.AsNoTracking().ToListAsync(cancellationToken);
+        return entries.Select(ToPlayingAbility).ToList();
     }
 
     public async Task<bool> Save(Tournament tournament, CancellationToken cancellationToken)
@@ -164,9 +166,9 @@ public class CalendarRepository : ICalendarRepository
         entry.IsMinPlayersMale = tournament.IsMinPlayersMale;
         entry.NumPlayersFemale = tournament.NumPlayersFemale;
         entry.IsMinPlayersFemale = tournament.IsMinPlayersFemale;
-        entry.Surface = tournament.Surface;
-        entry.PlayingAbilityFrom = tournament.PlayingAbilityFrom;
-        entry.PlayingAbilityTo = tournament.PlayingAbilityTo;
+        entry.SurfaceId = tournament.Surface;
+        entry.PlayingAbilityFromId = tournament.PlayingAbilityFrom;
+        entry.PlayingAbilityToId = tournament.PlayingAbilityTo;
         entry.EntryFee = tournament.EntryFee;
         entry.Bond = tournament.Bond;
         entry.Info = NullableText(entry.Info, tournament.Info);
@@ -209,9 +211,9 @@ public class CalendarRepository : ICalendarRepository
             IsMinPlayersMale = entry.IsMinPlayersMale,
             NumPlayersFemale = entry.NumPlayersFemale,
             IsMinPlayersFemale = entry.IsMinPlayersFemale,
-            Surface = entry.Surface,
-            PlayingAbilityFrom = entry.PlayingAbilityFrom,
-            PlayingAbilityTo = entry.PlayingAbilityTo,
+            Surface = entry.SurfaceId,
+            PlayingAbilityFrom = entry.PlayingAbilityFromId,
+            PlayingAbilityTo = entry.PlayingAbilityToId,
             EntryFee = entry.EntryFee,
             Bond = entry.Bond,
             Info = entry.Info ?? string.Empty,
@@ -229,6 +231,24 @@ public class CalendarRepository : ICalendarRepository
             CreatedByUser = entry.CreatedByUser ?? string.Empty,
             CreatedOn = entry.CreatedOn,
             ModifiedOn = entry.ModifiedOn
+        };
+    }
+
+    private static TournamentSurface ToSurface(TournamentSurfaceEntry entry)
+    {
+        return new TournamentSurface
+        {
+            Id = entry.Id,
+            Description = entry.Description
+        };
+    }
+
+    private static PlayingAbility ToPlayingAbility(PlayingAbilityEntry entry)
+    {
+        return new PlayingAbility
+        {
+            Strength = entry.Strength,
+            Description = entry.Description
         };
     }
 }

@@ -19,7 +19,9 @@ These are the decisions the blueprint assumes. Change them only deliberately.
 | Switching | Configuration per aggregate (`Persistence:<Aggregate>` = `LlbGen` or `Ef`), read at startup. No runtime feature flags. | Simple and explicit. Rollback is a config change plus an application restart. |
 | Granularity | Switch per aggregate, not per method | One unit of work must not span both ORMs. Separate connections mean no shared transaction. |
 | Shared database | Both ORMs use the same database. No data migration, no dual writes. | Removes the hardest part of most strangler migrations. |
-| Entities | EF entities are the domain POCOs. LLBLGen implementations map to them. | Avoids a throwaway mapping layer on the EF side. |
+| Entities | EF persistence entities in `Ef\Entities\` are separate from the domain models. Each repository maps them to domain models at its boundary. | Keeps the table shape out of the domain and the web project. Costs one mapping step per aggregate. |
+| Column lengths | The database schema owns persistence lengths. Each EF configuration sets `HasMaxLength(n)` once per column. Domain `*MaxLength` constants are UI validation limits only. | A form change can't alter the DDL. `EntityLengthTests` fails if a domain limit is wider than its column. |
+| Relationships | The five DDL foreign keys are mapped with `HasOne`/`WithMany` in the Calendar and InfoService configurations, with `DeleteBehavior.Restrict` (the DDL's `NO_ACTION`). Navigations are on the persistence entities only. | `EntityRelationshipTests` checks the model's foreign keys and delete behaviour. Scaffold's `ClientSetNull` is not used, because the keys are required. |
 | Caching | One caching decorator per aggregate, above both implementations. Shared tags and TTLs. | Writes through either ORM invalidate the same cache. |
 | Shadow reads | Not used, in any environment. | Assurance comes from parity tests and a restored production-data copy. |
 | Verification | Parity (contract) tests that run against both implementations on a real SQL Server database. | Unit tests with mocks or in-memory providers don't validate SQL semantics. |
@@ -55,13 +57,13 @@ Controllers / Razor / Services
                       └─ Ef<Aggregate>Repository       (new, on AppDbContext)
                            └─ both → same SQL Server database
 
-Domain project:  POCO models and repository interfaces. No package references, no ORM references (EF entities are these models).
+Domain project:  POCO models and repository interfaces. No package references, no ORM references.
 ```
 
 Project layout:
 
 - `Domain` project: POCO models, repository interfaces, and optionally DTOs used by views. No package references.
-- `Data` project: `AppDbContext` and EF configurations, plus `Ef/`, `LlbGen/`, and `Caching/` folders. References `Domain`.
+- `Data` project: `AppDbContext`, EF persistence entities (`Ef/Entities/`), and EF configurations, plus `Ef/`, `LlbGen/`, and `Caching/` folders. References `Domain`.
 - Web project: DI registration (router and decorators), `IAppDb` with constructor-injected interfaces.
 
 ---
@@ -141,7 +143,7 @@ Steps:
 
 **Exit criteria:** Deployed with no behavior change. Cache invalidation verified by test.
 
-**Status (steps 1–4 done, committed in `7629c5d`):** `Persistence` section, `AddPersistence()` router, `CachingCalendarRepository` (tag `Calendar`, 60 min) and `CachingCountriesRepository` (tag `Countries`, 1 day) on HybridCache 10.1.0. A save purges the tag in `finally`, so a failed save also purges; legacy skipped the purge on exceptions. Cache window verified at decorator level by `CachingRepositoryTests`. 287/287 non-network tests pass. Step 5 (deploy) is superseded by Phase A (`59bf8b4`), which made `Ef` the only path and removed the router.
+**Status (steps 1–4 done, committed in `7629c5d`; current state after Phase A `59bf8b4`):** `CachingCalendarRepository` (tag `Calendar`, 60 min) and `CachingCountriesRepository` (tag `Countries`, 1 day) on HybridCache 10.1.0. `AddPersistence()` (`Src\TournamentCalendar\Services\PersistenceRegistration.cs`) registers each decorator around its EF repository, so the web app and the tests use the caching path. The `Persistence` section and the LlbGen/Ef router were removed in Phase A. A save purges the tag in `finally`, so a failed save also purges; legacy skipped the purge on exceptions. Cache window verified at decorator level by `CachingRepositoryTests`. 287/287 non-network tests passed at the time of step 4. Step 5 (deploy) is superseded by Phase A.
 
 ### Phase 4: Migrate each aggregate
 
@@ -162,7 +164,7 @@ Use the per-aggregate checklist in section 5.
 
 **Status Calendar (committed in `b847e8d`):** `CalendarEntry` persistence entity and three configurations (`CalendarEntry`, `TournamentSurface`, `PlayingAbility`). `EfCalendarRepository` implements `ICalendarRepository` with fetch-then-apply `Save`. It is wrapped in `CachingCalendarRepository` under `Persistence:Calendar=Ef`. `CalendarParityTests` (21 tests) write committed rows and purge `pt-` rows in `TearDown`. The non-network suite passes 316/316 under both `LlbGen` and `Ef`, and the catalog returns to 2031 rows with no `pt-` or `ct-` rows afterwards.
 
-**Status SentNewsletter (committed in `299b550`):** `EfSentNewsletterRepository` implements `GetLastNewsletters` (top 4, newest first, no tracking), `GetLastSendDate` (max `StartedOn`, `DateTime.MinValue` when empty) and `Add` (inserts a copy, so the caller's `Id` stays 0). `SentNewsletterConfiguration` maps to `dbo.SentNewsletters` with `datetime` columns. `SentNewsletterParityTests` (8 tests) compare with LLBLGen and clean up by Id. `NewsletterModel` now sets `LastSendDate` from `Newsletters.First()` (newest) instead of `Last()`, which was the oldest of the top 4. A regression test in `RepositoryInterfaceTests` covers this. The non-network suite passes 338/338 under both `LlbGen` and `Ef`. `AppDb_ExposesRepositoriesRegisteredInDi` reads the resolved `Persistence` options, so it expects the type for the configured provider. `GetLastSendDate` was added to the domain interface and both providers.
+**Status SentNewsletter (committed in `299b550`):** `EfSentNewsletterRepository` implements `GetLastNewsletters` (top 4, newest first, no tracking), `GetLastSendDate` (max `StartedOn`, `DateTime.MinValue` when empty) and `Add` (inserts a copy, so the caller's `Id` stays 0). `SentNewsletterEntryConfiguration` maps `SentNewsletterEntry` to `dbo.SentNewsletters` with `datetime` columns. `SentNewsletterParityTests` (8 tests) compare with LLBLGen and clean up by Id. `NewsletterModel` now sets `LastSendDate` from `Newsletters.First()` (newest) instead of `Last()`, which was the oldest of the top 4. A regression test in `RepositoryInterfaceTests` covers this. The non-network suite passes 338/338 under both `LlbGen` and `Ef`. `AppDb_ExposesRepositoriesRegisteredInDi` reads the resolved `Persistence` options, so it expects the type for the configured provider. `GetLastSendDate` was added to the domain interface and both providers.
 
 **Status InfoService (committed in `d1201bc`):** `InfoServiceEntry` maps the full `dbo.InfoService` table, including Title, UserName, UserPassword, and Comments. Since Option 3 (`7040797`) the four columns are domain fields. The repository reads and writes them, so an update keeps the stored values unless the caller sets them. The public forms do not bind them, so web inserts write `''`. `EfInfoServiceRepository` implements the read, save, and delete methods. `Save` with `Id == 0` inserts. Otherwise it fetches the row, returns false if it is missing, and applies all fields. `Delete` uses `ExecuteDeleteAsync`. `InfoServiceParityTests` (17 tests) compare with LLBLGen and clean up `ct-` rows in `TearDown`. Email lookup is case-insensitive in both providers, and an empty Guid reads the same. The suite passes 355/355 under both `LlbGen` and `Ef`. Every aggregate now has an EF implementation. Flipped to `Ef` in Phase A (`59bf8b4`). The soak period is not recorded here.
 

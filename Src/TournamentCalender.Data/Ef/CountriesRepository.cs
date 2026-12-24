@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using TournamentCalendar.Data.Ef.Entities;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Domain.Repositories;
 
@@ -37,13 +38,28 @@ public class CountriesRepository : ICountriesRepository
             .Where(c => requestedIds.Contains(c.Id))
             .ToListAsync(cancellationToken);
 
-        return candidates.Where(c => requestedSet.Contains(c.Id)).ToList();
+        return candidates.Where(c => requestedSet.Contains(c.Id)).Select(ToModel).ToList();
     }
 
     public async Task<IReadOnlyList<Country>> GetAllCountries(CancellationToken cancellationToken)
     {
-        return await _dbContext.Countries
+        var entries = await _dbContext.Countries
             .AsNoTracking()
             .ToListAsync(cancellationToken);
+
+        return entries.Select(ToModel).ToList();
+    }
+
+    private static Country ToModel(CountryEntry entry)
+    {
+        return new Country
+        {
+            Id = entry.Id,
+            Iso3 = entry.Iso3,
+            Name = entry.Name,
+            NameEn = entry.NameEn,
+            CreatedOn = entry.CreatedOn,
+            ModifiedOn = entry.ModifiedOn
+        };
     }
 }

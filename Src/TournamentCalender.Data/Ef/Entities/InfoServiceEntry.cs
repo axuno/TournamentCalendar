@@ -48,4 +48,6 @@ public class InfoServiceEntry
     public DateTime ModifiedOn { get; set; }
 
     public DateTime? ConfirmedOn { get; set; }
+
+    public CountryEntry? Country { get; set; }
 }

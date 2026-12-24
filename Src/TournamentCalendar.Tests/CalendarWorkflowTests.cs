@@ -176,7 +176,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
         await PostEntry(form);
 
         var row = Fetch("ability")!;
-        Assert.That((row.PlayingAbilityFrom, row.PlayingAbilityTo), Is.EqualTo((expectedFrom, expectedTo)));
+        Assert.That((row.PlayingAbilityFromId, row.PlayingAbilityToId), Is.EqualTo((expectedFrom, expectedTo)));
     }
 
     [TestCase("Surface", "99")]
@@ -791,7 +791,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
     {
         using var db = NewDb();
         Assume.That(db.SentNewsletters.Count(), Is.Zero, "Requires an empty SentNewsletters table");
-        var newsletter = new SentNewsletter { StartedOn = new DateTime(2090, 1, 1), CompletedOn = new DateTime(2090, 1, 1), NumOfTournaments = 0, NumOfRecipients = 0 };
+        var newsletter = new SentNewsletterEntry { StartedOn = new DateTime(2090, 1, 1), CompletedOn = new DateTime(2090, 1, 1), NumOfTournaments = 0, NumOfRecipients = 0 };
         db.SentNewsletters.Add(newsletter);
         await db.SaveChangesAsync();
 
@@ -895,9 +895,9 @@ public class CalendarWorkflowTests : WorkflowTestBase
         ["NumPlayersFemale"] = e.NumPlayersFemale.ToString(),
         ["MinMaxMale"] = "2",
         ["NumPlayersMale"] = e.NumPlayersMale.ToString(),
-        ["PlayingAbilityFrom"] = e.PlayingAbilityFrom.ToString(),
-        ["PlayingAbilityTo"] = e.PlayingAbilityTo.ToString(),
-        ["Surface"] = e.Surface.ToString(),
+        ["PlayingAbilityFrom"] = e.PlayingAbilityFromId.ToString(),
+        ["PlayingAbilityTo"] = e.PlayingAbilityToId.ToString(),
+        ["Surface"] = e.SurfaceId.ToString(),
         ["Venue"] = e.Venue ?? string.Empty,
         ["CountryId"] = e.CountryId ?? string.Empty,
         ["PostalCode"] = e.PostalCode ?? string.Empty,
@@ -936,9 +936,9 @@ public class CalendarWorkflowTests : WorkflowTestBase
             NumPlayersFemale = 4,
             IsMinPlayersMale = false,
             IsMinPlayersFemale = true,
-            Surface = 2,
-            PlayingAbilityFrom = 3,
-            PlayingAbilityTo = 5,
+            SurfaceId = 2,
+            PlayingAbilityFromId = 3,
+            PlayingAbilityToId = 5,
             EntryFee = 5,
             Bond = 10,
             Info = "Info 1\r\nInfo 2",
@@ -994,7 +994,7 @@ public class CalendarWorkflowTests : WorkflowTestBase
             : FormattableString.Invariant($"{e.TournamentName}|{e.DateFrom:yyyy-MM-dd HH:mm}|{e.DateTo:yyyy-MM-dd HH:mm}|{e.ClosingDate:yyyy-MM-dd}|") +
               FormattableString.Invariant($"{e.Venue}|{e.CountryId}|{e.PostalCode}|{e.City}|{e.Street}|lat={e.Latitude}|lng={e.Longitude}|") +
               FormattableString.Invariant($"teams={e.NumOfTeams}|m={e.NumPlayersMale}|f={e.NumPlayersFemale}|minM={e.IsMinPlayersMale}|minF={e.IsMinPlayersFemale}|") +
-              FormattableString.Invariant($"{e.Surface}|{e.PlayingAbilityFrom}-{e.PlayingAbilityTo}|{e.EntryFee:0.00}|{e.Bond:0.00}|") +
+              FormattableString.Invariant($"{e.SurfaceId}|{e.PlayingAbilityFromId}-{e.PlayingAbilityToId}|{e.EntryFee:0.00}|{e.Bond:0.00}|") +
               $"{e.Info}|{e.Organizer}|{e.ContactAddress}|{e.Email}|{e.Website}|{e.PostedByName}|{e.PostedByEmail}|{e.PostedByPassword}|{e.CreatedByUser}|{e.AttachmentFile}|{e.Special}";
     }
 

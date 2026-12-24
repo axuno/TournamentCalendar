@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using TournamentCalendar.Data.Ef.Entities;
 using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Domain.Repositories;
 
@@ -23,11 +24,13 @@ public class SentNewsletterRepository : ISentNewsletterRepository
 
     public async Task<IReadOnlyList<SentNewsletter>> GetLastNewsletters(CancellationToken cancellationToken)
     {
-        return await _dbContext.SentNewsletters
+        var entries = await _dbContext.SentNewsletters
             .AsNoTracking()
             .OrderByDescending(n => n.StartedOn)
             .Take(4)
             .ToListAsync(cancellationToken);
+
+        return entries.Select(ToModel).ToList();
     }
 
     public async Task<DateTime> GetLastSendDate(CancellationToken cancellationToken)
@@ -44,7 +47,7 @@ public class SentNewsletterRepository : ISentNewsletterRepository
     public async Task<bool> Add(SentNewsletter newsletter, CancellationToken cancellationToken)
     {
         // Inserted as a copy, so the caller's object does not receive the generated Id
-        var entity = new SentNewsletter
+        var entity = new SentNewsletterEntry
         {
             NumOfTournaments = newsletter.NumOfTournaments,
             NumOfRecipients = newsletter.NumOfRecipients,
@@ -55,5 +58,17 @@ public class SentNewsletterRepository : ISentNewsletterRepository
         _dbContext.SentNewsletters.Add(entity);
         await _dbContext.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private static SentNewsletter ToModel(SentNewsletterEntry entry)
+    {
+        return new SentNewsletter
+        {
+            Id = entry.Id,
+            NumOfTournaments = entry.NumOfTournaments,
+            NumOfRecipients = entry.NumOfRecipients,
+            StartedOn = entry.StartedOn,
+            CompletedOn = entry.CompletedOn
+        };
     }
 }
