@@ -5,7 +5,7 @@
 .DESCRIPTION
 	Creates a temporary host project that references the Data project and Microsoft.EntityFrameworkCore.Design,
 	then runs "dotnet ef dbcontext scaffold" against the database. The result is written to OutputDir and is meant
-	for comparison with the hand-written code in Src\TournamentCalender.Data\Ef. The repository is not changed.
+	for comparison with the hand-written code in Src\TournamentCalendar.Data\Ef. The repository is not changed.
 
 .PARAMETER ConnectionString
 	Connection string of the database to scaffold.
@@ -37,7 +37,7 @@ if (-not (Get-Command dotnet-ef -ErrorAction SilentlyContinue)) {
 
 # This script lives in Src\Database\SQL Server, so the repository root is three levels up.
 $repoRoot    = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-$dataProject = Join-Path $repoRoot 'Src\TournamentCalender.Data\TournamentCalender.Data.csproj'
+$dataProject = Join-Path $repoRoot 'Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj'
 $hostDir     = Join-Path $env:TEMP 'TournamentCalendar-EfScaffoldHost'
 $hostProject = Join-Path $hostDir 'EfScaffoldHost.csproj'
 

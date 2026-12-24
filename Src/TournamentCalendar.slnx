@@ -6,5 +6,5 @@
   <Project Path="TournamentCalendar.Domain/TournamentCalendar.Domain.csproj" />
   <Project Path="TournamentCalendar.Tests/TournamentCalendar.Tests.csproj" />
   <Project Path="TournamentCalendar/TournamentCalendar.csproj" />
-  <Project Path="TournamentCalender.Data/TournamentCalender.Data.csproj" />
+  <Project Path="TournamentCalendar.Data/TournamentCalendar.Data.csproj" />
 </Solution>
