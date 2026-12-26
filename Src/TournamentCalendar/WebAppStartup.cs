@@ -51,9 +51,6 @@ public static class WebAppStartup
             });
         #endregion
 
-        // Adds a default in-memory cache implementation
-        services.AddMemoryCache();
-
         // Used by the caching repository decorators (in-process L1 only, no L2 configured)
         services.AddHybridCache();
 

@@ -1,4 +1,4 @@
-# Blueprint: Migrating from LLBLGen Pro to EF Core (Strangler Fig)
+# Migrating from LLBLGen Pro to EF Core (Strangler Fig)
 
 This blueprint describes how to replace LLBLGen Pro with Entity Framework Core in an ASP.NET Core application without a big-bang rewrite. Both ORMs run side by side behind the same repository interfaces, and the switch happens per aggregate through configuration.
 
@@ -392,7 +392,7 @@ Issues to address later. Items 1 and 2 are the first two listed.
 
 ### Open schema questions (resolve before Phase 1)
 
-- **DDL resolved:** `Src\DAL\SqlDDL\SQL Server (SqlClient)\CreateDDL_TournamentCalendar.sql` was synced to LocalDB. `TeamName`, `ClubName`, `Nickname`, and `UnSubscribedOn` were removed from `InfoService`, `Calendar.Info` is `nvarchar(2048)`, and `InfoService.UserPassword` is `nvarchar(50)`. The user confirmed production matches LocalDB. The `app` and `bietsch` users and their role memberships were removed. The `app` schema is kept and owned by `dbo` (`CREATE SCHEMA app AUTHORIZATION [dbo]`).
+- **DDL resolved:** `Src\DAL\SqlDDL\SQL Server (SqlClient)\CreateDDL_TournamentCalendar.sql` was synced to LocalDB. `TeamName`, `ClubName`, `Nickname`, and `UnSubscribedOn` were removed from `InfoService`, `Calendar.Info` is `nvarchar(2048)`, and `InfoService.UserPassword` is `nvarchar(50)`. The user confirmed production matches LocalDB. The `app` schema is kept and owned by `dbo` (`CREATE SCHEMA app AUTHORIZATION [dbo]`).
 - **Unverified runtime effect:** the old `ResultsetCache(0)` purge interval was never confirmed at runtime. The fix to 86400 seconds is a deliberate change. Record it as a behavior change in the cutover notes.
 - **Confirmed:** `CollectingTests` make live HTTP calls. Leave them untouched during the migration.
 
@@ -412,3 +412,91 @@ Issues to address later. Items 1 and 2 are the first two listed.
 - `Models/Calendar/EditModel`: `IsNew`, `IsDirty`, and `Fields[]` logic was replaced by `Id` and `Tournament.HasSameValuesAs` (done).
 - Done. The confirmation views bind to domain types (`ConfirmModel<Tournament>`, `ConfirmModel<InfoServiceRegistration>`). No LLBLGen type is referenced.
 - Done. `Mailer` takes `ConfirmModel<Tournament>` and `ConfirmModel<InfoServiceRegistration>`.
+
+## Appendix B: Schema changes with EF Core migrations
+
+After the baseline, EF Core migrations are the only way to change the schema. The DDL script `Src\Database\SQL Server\CreateDDL_TournamentCalendar.sql` is a reference for the baseline only. Migrations do not update it.
+
+### Setup (done)
+
+| Item | Location | Purpose |
+|---|---|---|
+| `Microsoft.EntityFrameworkCore.Design` 10.0.10 | `TournamentCalendar.Data.csproj` (`PrivateAssets` all) | Lets the `dotnet ef` tools read the model. |
+| `AppDbContextFactory` | `Ef\AppDbContextFactory.cs` | Design-time factory. Uses the connection string in the `TOURNAMENTCALENDAR_CONNECTION` environment variable, or LocalDB `TournamentCalendar` if the variable is not set. |
+| Baseline migration `20261226185631_Baseline` | `Ef\Migrations\` | Empty `Up` and `Down`. It adopts the schema that already existed. `database update` only records it in `dbo.__EFMigrationsHistory`. Do not edit it. |
+| `Microsoft.Data.SqlClient` 8.0.0 | `TournamentCalendar.Data.csproj` | Replaces 6.1.x, whose dependencies raised NU1902/NU1903 advisories. Those warnings made `dotnet ef` exit with code 1. |
+| `Microsoft.Bcl.Cryptography` 10.0.16 (pinned) | `TournamentCalendar.Data.csproj` | Its 10.0.15 dependency has advisory GHSA-jhxf-6qff-p2jg (fixed in 10.0.16). Remove the pin after the .NET 10 runtime on the machines and servers is 10.0.16 or later. |
+
+All `dotnet ef` commands below run from the solution root:
+
+```
+dotnet ef migrations list --project Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj
+```
+
+`migrations list` shows which migrations are applied and which are pending.
+
+### What a migration can and cannot do
+
+A migration is C# code with an `Up` method (apply) and a `Down` method (undo). EF translates its `MigrationBuilder` calls to SQL Server.
+
+It can:
+
+- Create and drop tables, columns, indexes, primary keys, and foreign keys.
+- Alter a column's type, length, nullability, or default.
+- Rename tables and columns. Use `RenameColumn`; otherwise EF may generate a drop and an add, which loses data.
+- Change data with `InsertData`, `UpdateData`, `DeleteData`, or raw SQL through `migrationBuilder.Sql(...)`.
+- Record each applied migration in `dbo.__EFMigrationsHistory`, so `database update` runs only the pending migrations, in order.
+
+It cannot:
+
+- Adopt an existing schema. EF does not compare the database with the model; it trusts the history table. This is why the Baseline is empty. `EntityLengthTests` and `EntityRelationshipTests` are the checks that the model matches the DDL.
+- Undo data loss. `Down` after `DropTable` or `DropColumn` cannot restore the data. Take a backup first.
+- Generate an inverse for raw SQL. `Sql(...)` has no automatic reverse, so `Down` must be written by hand.
+- Detect changes made outside EF. If someone edits the schema in SSMS, EF does not notice, and a later migration can fail or act on a wrong assumption.
+- Run by itself. The app never calls `Migrate()`, so migrations run only when `dotnet ef database update` is run. Production changes only when you apply it.
+- Read the C# model at run time. `Up` and `Down` are fixed code. The model snapshot is used only to compute the next migration's diff.
+
+Review generated code before applying it. EF may propose a drop and recreate when a column type changes or a column is renamed, and that deletes data. Check `Up` first, especially for production.
+
+### Add a table or column
+
+1. Add the entity in `Ef\Entities\`. Give it an `Id` key, even for a single-column table. Strings need an explicit `nvarchar(n)` (`StringColumns_AreNvarcharOfTheirMaxLength`).
+2. Add the configuration in `Ef\Configurations\`: `ToTable("Name", "dbo")`, the key, and `HasMaxLength` or `HasPrecision`.
+3. Add a `DbSet<>` to `Ef\AppDbContext.cs`.
+4. Generate the migration:
+   ```
+   dotnet ef migrations add <Name> --project Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj --output-dir Ef\Migrations
+   ```
+5. Review the generated `Up` and `Down`.
+6. If there is a new foreign key, update the expected list in `EntityRelationshipTests.ForeignKeys_MatchTheDdl`.
+7. Run the tests (`TournamentCalendar.Tests`). `EntityLengthTests` and `EntityRelationshipTests` check the model against the rules above.
+8. Apply the migration to LocalDB:
+   ```
+   dotnet ef database update --project Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj
+   ```
+9. Apply it to production only after an explicit confirmation and a database backup. Set the connection string for the current shell only, so it is not written to a file:
+   ```
+   $env:TOURNAMENTCALENDAR_CONNECTION = '<production connection string>'
+   dotnet ef database update --project Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj
+   Remove-Item Env:TOURNAMENTCALENDAR_CONNECTION
+   ```
+10. Commit the entity, configuration, `AppDbContext` change, and the migration files (`Ef\Migrations\`, including the `.Designer.cs` file and `AppDbContextModelSnapshot.cs`) together.
+
+### Database-first alternative (exception only)
+
+The steps above are the default. As an exception, a table can be created with a hand-written `CREATE TABLE` in SSMS, followed by a migration with an empty `Up` and `Down`, as was done for the Baseline. The migration then only records the change in `dbo.__EFMigrationsHistory`. This only works if the table already exists in every database that runs the migration, including fresh installs. Because `Down` is empty, `database update <PreviousMigrationName>` does not drop the table, so undoing it needs a manual `DROP TABLE`. For a new table, use the migration route above, since the migration creates it in every database.
+
+### Undo a migration
+
+Once a migration is applied to production, do not remove it. Add a new migration that reverses the change instead. For a migration that is only applied locally:
+
+1. Roll back the database to the previous migration. This runs the `Down` method and drops the table or column:
+   ```
+   dotnet ef database update <PreviousMigrationName> --project Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj
+   ```
+2. Remove the migration files and revert the model snapshot:
+   ```
+   dotnet ef migrations remove --project Src\TournamentCalendar.Data\TournamentCalendar.Data.csproj
+   ```
+3. Delete the entity and configuration files, and remove the `DbSet<>`.
+4. Run the build and the tests.
