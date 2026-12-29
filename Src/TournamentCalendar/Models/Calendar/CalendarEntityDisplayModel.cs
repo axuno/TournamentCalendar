@@ -1,21 +1,19 @@
 ﻿using System.Web;
-using SD.LLBLGen.Pro.ORMSupportClasses;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Services;
-using TournamentCalendarDAL.EntityClasses;
 
 namespace TournamentCalendar.Models.Calendar;
 
-public class CalendarEntityDisplayModel : CalendarEntity
+public class CalendarEntityDisplayModel : Tournament
 {
     private const string LatLonFormat = "###.########";
-    private readonly ICollection<SurfaceEntity> _surfaces;
-    private readonly ICollection<PlayingAbilityEntity> _playingAbilities;
+    private readonly IReadOnlyCollection<TournamentSurface> _surfaces;
+    private readonly IReadOnlyCollection<PlayingAbility> _playingAbilities;
     private readonly UserLocation _userLocation;
 
-    public CalendarEntityDisplayModel(IEntity2 t, UserLocation userLocation, ICollection<SurfaceEntity> surfaces, ICollection<PlayingAbilityEntity> playingAbilities)
+    public CalendarEntityDisplayModel(Tournament tournament, UserLocation userLocation, IReadOnlyCollection<TournamentSurface> surfaces, IReadOnlyCollection<PlayingAbility> playingAbilities)
     {
-        // Make a deep copy
-        base.Fields = t.Fields.Clone();
+        CopyFrom(tournament);
         _userLocation = userLocation;
         _surfaces = surfaces;
         _playingAbilities = playingAbilities;
@@ -52,7 +50,7 @@ public class CalendarEntityDisplayModel : CalendarEntity
         // A number of males, any number of females
         if ((NumPlayersMale > 0 && NumPlayersFemale == 0 && IsMinPlayersFemale) ||
             // A number of females, any number of males
-            (NumPlayersFemale > 0 && NumPlayersMale == 0 && IsMinPlayersMale))
+            (NumPlayersFemale > 0 && NumPlayersMale == 0))
             return "Beliebig";
         if (NumPlayersFemale > 0 && NumPlayersMale > 0)
             return "Mixed";
@@ -71,7 +69,7 @@ public class CalendarEntityDisplayModel : CalendarEntity
         // A number of males, any number of females
         if ((NumPlayersMale > 0 && NumPlayersFemale == 0 && IsMinPlayersFemale) ||
             // A number of females, any number of males
-            (NumPlayersFemale > 0 && NumPlayersMale == 0 && IsMinPlayersMale))
+            (NumPlayersFemale > 0 && NumPlayersMale == 0))
             return "Beliebig";
         if (NumPlayersMale > 0 && NumPlayersFemale > 0 && NumPlayersMale + NumPlayersFemale == 6)
             return "6er-Mixed";
@@ -99,7 +97,7 @@ public class CalendarEntityDisplayModel : CalendarEntity
         if (NumPlayersMale > 0 && NumPlayersFemale > 0 && IsMinPlayersFemale)
             return $"{tournamentType}{(tournamentType.Length > 0 ? " - " : "")}{NumPlayersMale + NumPlayersFemale} Spieler, mind. {NumPlayersFemale} Dame{(NumPlayersFemale > 1 ? "n" : "")}";
 
-        if (NumPlayersMale > 0 && NumPlayersFemale > 0 && IsMinPlayersMale)
+        if (NumPlayersMale > 0 && NumPlayersFemale > 0)
             return $"{tournamentType}{(tournamentType.Length > 0 ? " - " : "")}{NumPlayersMale + NumPlayersFemale} Spielerinnen, mind. {NumPlayersMale} Herr{(NumPlayersMale > 1 ? "en" : "")}";
 
         return $"{tournamentType}{(tournamentType.Length > 0 ? " - " : "")}{NumPlayersMale + NumPlayersFemale} Spieler{(NumPlayersFemale > 0 && NumPlayersMale == 0 ? "innen" : "")}";

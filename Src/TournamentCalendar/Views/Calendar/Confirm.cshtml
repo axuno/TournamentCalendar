@@ -1,7 +1,7 @@
-﻿@model TournamentCalendar.Models.Shared.ConfirmModel<TournamentCalendarDAL.EntityClasses.CalendarEntity>
+﻿@model TournamentCalendar.Models.Shared.ConfirmModel<TournamentCalendar.Domain.Models.Tournament>
 <div class="pb-2">
     <h4 class="h4">
-        @if (Model.Entity?.IsNew ?? false){<text>Neuer </text>}Turniereintrag:<br />
+        @if (Model.Entity?.Id == 0){<text>Neuer </text>}Turniereintrag:<br />
         @Model.Entity?.TournamentName
     </h4>
     @if (Model.SaveSuccessful)

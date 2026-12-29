@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using TournamentCalendar.Data;
 using TournamentCalendar.Library;
 using TournamentCalendar.Services;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 
 namespace TournamentCalendar.Models.GeoLocation;
 
@@ -42,8 +40,7 @@ public class EditModel : IValidatableObject
 
     public async Task<IEnumerable<SelectListItem>> GetCountriesList()
     {
-        var countries = new EntityCollection<CountryEntity>();
-        await _appDb!.CountriesRepository.GetCountriesList(countries, _countryIds, CancellationToken.None);
+        var countries = await _appDb!.CountriesRepository.GetCountriesList(_countryIds, CancellationToken.None);
 
         // add to countries list in the sequence of countryIds array
         return _countryIds.Select(id => countries.First(c => c.Id == id)).Select(

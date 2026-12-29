@@ -1,5 +1,5 @@
 ﻿using MailMergeLib;
-using TournamentCalendarDAL.EntityClasses;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Models.Contact;
 using TournamentCalendar.Models.Shared;
 
@@ -52,7 +52,7 @@ public class Mailer
         return model;
     }
 		
-    public async Task<ConfirmModel<CalendarEntity>> MailTournamentCalendarForm(ConfirmModel<CalendarEntity> model, string approveUrl, string editUrl, string showUrl)
+    public async Task<ConfirmModel<Tournament>> MailTournamentCalendarForm(ConfirmModel<Tournament> model, string approveUrl, string editUrl, string showUrl)
     {
         var so = 
         (
@@ -83,7 +83,7 @@ public class Mailer
         return model;
     }
 
-    public async Task<ConfirmModel<InfoServiceEntity>> MailInfoServiceRegistrationForm(ConfirmModel<InfoServiceEntity> model, string approveUrl = "", string editUrl = "")
+    public async Task<ConfirmModel<InfoServiceRegistration>> MailInfoServiceRegistrationForm(ConfirmModel<InfoServiceRegistration> model, string approveUrl = "", string editUrl = "")
     {
         var so = 
         (

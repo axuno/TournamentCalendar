@@ -1,0 +1,25 @@
+@model TournamentCalendar.Models.Shared.ConfirmModel<TournamentCalendar.Domain.Models.InfoServiceRegistration>
+@* Must not display any stored data, because the visitor did not prove access to the mailbox *@
+<div class="pb-2">
+    @if (Model.EmailSuccessful == true)
+    {
+        <div class="msg-success rounded">
+            <span>
+                Für diese E-Mail-Adresse gibt es bereits eine Anmeldung, die noch nicht bestätigt ist.
+                Die Eingaben wurden deshalb nicht gespeichert.<br />
+                Wir haben die E-Mail mit dem Link zum Bestätigen soeben noch einmal geschickt.
+                Über den zweiten Link in der E-Mail kann die Anmeldung geändert werden.
+            </span>
+        </div>
+    }
+    else
+    {
+        <div class="msg-error rounded">
+            <span>
+                Für diese E-Mail-Adresse gibt es bereits eine Anmeldung, die noch nicht bestätigt ist.
+                Beim erneuten Versenden der E-Mail zum Bestätigen ist ein Fehler aufgetreten.
+            </span>
+        </div>
+    }
+</div>
+@section CssSection {}

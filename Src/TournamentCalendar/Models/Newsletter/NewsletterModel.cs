@@ -1,7 +1,6 @@
 ﻿using TournamentCalendar.Data;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Models.Calendar;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
 using MailMergeLib;
 using TournamentCalendar.Services;
 
@@ -10,10 +9,10 @@ namespace TournamentCalendar.Models.Newsletter;
 public class NewsletterModel
 {
     private readonly IAppDb _appDb;
-    private readonly EntityCollection<CalendarEntity> _tournaments = new();
-    private readonly EntityCollection<SurfaceEntity> _surfaces = new();
-    private readonly EntityCollection<PlayingAbilityEntity> _playingAbilities = new();
     private readonly UserLocation _userLocation;
+    private IReadOnlyList<Tournament> _tournaments = [];
+    private IReadOnlyList<TournamentSurface> _surfaces = [];
+    private IReadOnlyList<PlayingAbility> _playingAbilities = [];
 
     public NewsletterModel(IAppDb appDb, UserLocation userLocation)
     {
@@ -31,7 +30,8 @@ public class NewsletterModel
             Newsletters = await _appDb.SentNewsletterRepository.GetLastNewsletters(cancellationToken);
         }
             
-        LastSendDate = Newsletters.Last().StartedOn;
+        // Newsletters are ordered newest first
+        LastSendDate = Newsletters[0].StartedOn;
         await LoadCalendarEntitiesSinceLastSend(cancellationToken);
         return this;
     }
@@ -39,7 +39,7 @@ public class NewsletterModel
     private async Task SaveFirstRecord(CancellationToken cancellationToken)
     {
         var now = DateTime.Now;
-        var nl = new SentNewsletterEntity
+        var nl = new SentNewsletter
         {
             StartedOn = now,
             CompletedOn = now,
@@ -47,20 +47,17 @@ public class NewsletterModel
             NumOfRecipients = 0
         };
 
-        await _appDb.GenericRepository.Save(nl, false, cancellationToken);
+        await _appDb.SentNewsletterRepository.Add(nl, cancellationToken);
     }
 
     private async Task LoadCalendarEntitiesSinceLastSend(CancellationToken cancellationToken)
     {
-        await _appDb.CalendarRepository.GetAllActiveTournaments(_tournaments, cancellationToken);
-        await _appDb.CalendarRepository.GetTournamentRelationshipEntities(_surfaces, _playingAbilities, cancellationToken);
-
-        _tournaments.Clear();
-        var newTournaments = await _appDb.CalendarRepository.GetActiveTournaments(LastSendDate, cancellationToken);
-        _tournaments.AddRange(newTournaments);
+        _surfaces = await _appDb.CalendarRepository.GetSurfaces(cancellationToken);
+        _playingAbilities = await _appDb.CalendarRepository.GetPlayingAbilities(cancellationToken);
+        _tournaments = await _appDb.CalendarRepository.GetActiveTournaments(LastSendDate, cancellationToken);
     }
 
-    public ICollection<SentNewsletterEntity> Newsletters { get; private set; } = new HashSet<SentNewsletterEntity>();
+    public IReadOnlyList<SentNewsletter> Newsletters { get; private set; } = [];
 
     public ICollection<CalendarEntityDisplayModel> GetCalendarDisplayModel() =>
         _tournaments
@@ -70,7 +67,7 @@ public class NewsletterModel
 
     public async Task<ICollection<MailMergeAddress>> GetRecipients()
     {
-        var subs = await _appDb.InfoServiceRepository.GetActiveSubscribers();
+        var subs = await _appDb.InfoServiceRepository.GetActiveSubscribers(CancellationToken.None);
         return subs.Select(s => new MailMergeAddress(MailAddressType.To, s.Email)).ToArray();
     }
 }

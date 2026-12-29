@@ -141,7 +141,8 @@
     <Folder Include="wwwroot\js\" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\TournamentCalender.Data\TournamentCalender.Data.csproj" />
+    <ProjectReference Include="..\TournamentCalendar.Domain\TournamentCalendar.Domain.csproj" />
+    <ProjectReference Include="..\TournamentCalendar.Data\TournamentCalendar.Data.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="app_offline_.htm">

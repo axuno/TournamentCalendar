@@ -1,5 +1,4 @@
 ﻿using TournamentCalendar.Data;
-using TournamentCalendarDAL.EntityClasses;
 
 namespace TournamentCalendar.Models.InfoService;
 
@@ -18,7 +17,6 @@ public class UnsubscribeModel
     public bool SaveSuccessFul { get; set; }
     public bool IsEntityFound { get; set; }
     public Exception? Exception { get; set; }
-    public InfoServiceEntity? Entity { get; set; }
 
     public static bool IsGuid(string guid)
     {
@@ -28,16 +26,14 @@ public class UnsubscribeModel
     public async Task<UnsubscribeModel> Delete(CancellationToken cancellationToken)
     {
         SaveSuccessFul = false;
-        Entity = new InfoServiceEntity();
 
         try
         {
-            if (!(IsEntityFound = _appDb.InfoServiceRepository.GetRegistrationByGuid(Entity, Guid)))
-                return this;
+            var registration = _appDb.InfoServiceRepository.GetRegistrationByGuid(Guid);
+            IsEntityFound = registration != null;
+            if (registration == null) return this;
 
-            Entity.ModifiedOn = DateTime.Now;
-            Entity.ConfirmedOn = null;
-            SaveSuccessFul = await _appDb.GenericRepository.Delete(Entity, cancellationToken);
+            SaveSuccessFul = await _appDb.InfoServiceRepository.Delete(registration.Id, cancellationToken);
         }
         catch (Exception ex)
         {

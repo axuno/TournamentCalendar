@@ -1,6 +1,5 @@
 ﻿using TournamentCalendar.Library;
-using TournamentCalendarDAL.EntityClasses;
-using TournamentCalendarDAL.HelperClasses;
+using TournamentCalendar.Domain.Models;
 using TournamentCalendar.Models.Calendar;
 using TournamentCalendar.Views;
 using TournamentCalendar.Data;
@@ -93,7 +92,7 @@ public class Calendar : ControllerBase
         }
 
         model.EditMode = EditMode.Change;
-        model.LoadTournament(guid, cancellationToken);
+        model.LoadTournament(guid);
 
         return model.IsNew  // guid not found
             ? RedirectToAction(nameof(Calendar.Entry), nameof(Controllers.Calendar), new { guid = string.Empty })
@@ -108,14 +107,21 @@ public class Calendar : ControllerBase
 
         model.EditMode = string.IsNullOrWhiteSpace(model.Guid) ? EditMode.New : EditMode.Change;
 
+        // Only editors may publish a new entry without the confirmation link in the email
+        if (model.EditMode == EditMode.New && !User.IsInRole(Library.Authentication.Constants.RoleName.Editor))
+        {
+            model.ApprovedOn = null;
+        }
+
         if (!ModelState.IsValid)
         {
+            if (model.EditMode == EditMode.Change) model.LoadStoredStatus();
             return View(ViewName.Calendar.Edit, model);
         }
             
         if (model.EditMode == EditMode.Change)
         {
-            if (model.TryRefetchEntity(cancellationToken))
+            if (model.TryRefetchEntity())
             {
                 if (! await TryUpdateModelAsync<EditModel>(model))
                 {
@@ -134,7 +140,7 @@ public class Calendar : ControllerBase
         if (possibleDupe != null)
         {
             ModelState.Clear();
-            ModelState.AddModelError(string.Empty, $"Es ist bereits ein Turnier ({possibleDupe.TournamentSurface.Description}) am {possibleDupe.DateFrom.ToShortDateString()}, PLZ {possibleDupe.PostalCode}, für {possibleDupe.NumPlayersFemale} Damen / {possibleDupe.NumPlayersMale} Herren vorhanden.");
+            ModelState.AddModelError(string.Empty, $"Es ist bereits ein Turnier ({model.GetSurfaceDescription(possibleDupe.Surface)}) am {possibleDupe.DateFrom.ToShortDateString()}, PLZ {possibleDupe.PostalCode}, für {possibleDupe.NumPlayersFemale} Damen / {possibleDupe.NumPlayersMale} Herren vorhanden.");
             return View(ViewName.Calendar.Edit, model);
         }
 
@@ -144,10 +150,10 @@ public class Calendar : ControllerBase
         model.Normalize();
         if (model.IsNew && User.Identity is { IsAuthenticated: true })
         {
-            model.CreatedByUser = User.Identity.Name;
+            model.CreatedByUser = User.Identity.Name ?? string.Empty;
         }
 			
-        var confirmationModel = new Models.Shared.ConfirmModel<CalendarEntity>();
+        var confirmationModel = new Models.Shared.ConfirmModel<Tournament>();
 
         try
         {
@@ -155,15 +161,7 @@ public class Calendar : ControllerBase
 
             if ((confirmationModel = await model.Save(cancellationToken)).SaveSuccessful)
             {
-                if (!confirmationModel.Entity!.ApprovedOn.HasValue ||
-                    DateTime.Now - confirmationModel.Entity.ApprovedOn.Value < new TimeSpan(0, 1, 0))
-                {
-                    confirmationModel = await
-                        new Mailer(_mailMergeService, _domainName).MailTournamentCalendarForm(confirmationModel,
-                            Url.Action(nameof(Approve), nameof(Controllers.Calendar), new { guid = model.Guid })!,
-                            Url.Action(nameof(Entry), nameof(Controllers.Calendar), new { guid = model.Guid })!,
-                            Url.Action(nameof(Id), new { id = model.Id })!);
-                }
+                confirmationModel = await SendConfirmationMailIfRequired(model, confirmationModel);
             }
 
             return View(ViewName.Calendar.Confirm, confirmationModel);
@@ -176,16 +174,30 @@ public class Calendar : ControllerBase
         }
     }
 
+    private async Task<Models.Shared.ConfirmModel<Tournament>> SendConfirmationMailIfRequired(EditModel model, Models.Shared.ConfirmModel<Tournament> confirmationModel)
+    {
+        if (!confirmationModel.Entity!.ApprovedOn.HasValue ||
+            DateTime.Now - confirmationModel.Entity.ApprovedOn.Value < new TimeSpan(0, 1, 0))
+        {
+            confirmationModel = await
+                new Mailer(_mailMergeService, _domainName).MailTournamentCalendarForm(confirmationModel,
+                    Url.Action(nameof(Approve), nameof(Controllers.Calendar), new { guid = model.Guid })!,
+                    Url.Action(nameof(Entry), nameof(Controllers.Calendar), new { guid = model.Guid })!,
+                    Url.Action(nameof(Id), new { id = model.Id })!);
+        }
+
+        return confirmationModel;
+    }
+
     [HttpGet("approve/{guid?}")]
     public async Task<IActionResult> Approve(string? guid, CancellationToken cancellationToken)
     {
-        if(!ModelState.IsValid)
-            return View(ViewName.Calendar.Approve, false);
-
-        guid ??= string.Empty;
         ViewBag.TitleTagText = "Volleyball-Turniereintrag bestätigen";
-        var approveModel = new Models.Shared.ApproveModelTournamentCalendar<CalendarEntity>(_appDb,CalendarFields.Guid == guid, CalendarFields.ApprovedOn);
-			
+        var approveModel = new ApproveModel(_appDb, guid ?? string.Empty);
+
+        if (!ModelState.IsValid)
+            return View(ViewName.Calendar.Approve, approveModel);
+
         return View(ViewName.Calendar.Approve, await approveModel.Save(cancellationToken));
     }
 

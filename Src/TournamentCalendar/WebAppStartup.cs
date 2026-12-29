@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Net.Http.Headers;
 using System.Text;
 using JSNLog;
@@ -10,8 +9,7 @@ using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption;
 using Microsoft.AspNetCore.DataProtection.AuthenticatedEncryption.ConfigurationModel;
 using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.AspNetCore.Rewrite;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using SD.LLBLGen.Pro.ORMSupportClasses;
+using TournamentCalendar.Data.Ef;
 using TournamentCalendar.Middleware;
 using TournamentCalendar.Services;
 
@@ -53,8 +51,8 @@ public static class WebAppStartup
             });
         #endregion
 
-        // Adds a default in-memory cache implementation
-        services.AddMemoryCache();
+        // Used by the caching repository decorators (in-process L1 only, no L2 configured)
+        services.AddHybridCache();
 
         // Add services required for using options.
         services.AddOptions();
@@ -123,14 +121,9 @@ public static class WebAppStartup
             options.RedirectStatusCode = StatusCodes.Status301MovedPermanently;
         });
 
-        var dbContext = new Data.DbContext();
-        context.Configuration.Bind(nameof(Data.DbContext), dbContext);
-        dbContext.ConnectionString = context.Configuration.GetConnectionString(dbContext.ConnectionKey)!;
-
-        ConfigureLlblgenPro(dbContext, context.HostingEnvironment);
-        
-        services.TryAddSingleton<Data.IDbContext>(dbContext);
-        services.AddScoped<Data.IAppDb>(s => s.GetRequiredService<Data.IDbContext>().AppDb);
+        services.AddAppDbContext(context.Configuration.GetConnectionString("TournamentsMsSql")!);
+        services.AddPersistence();
+        services.AddScoped<Data.IAppDb, Data.AppDb>();
         services.AddScoped<UserLocationService>();
 
         services.AddTransient<ClientAbortMiddleware>();
@@ -200,27 +193,6 @@ public static class WebAppStartup
                 }
                 options.MessageStore = fms;
             });
-    }
-
-    private static void ConfigureLlblgenPro(Data.IDbContext dbContext, IWebHostEnvironment environment)
-    {
-        RuntimeConfiguration.AddConnectionString(dbContext.ConnectionKey, dbContext.ConnectionString);
-
-        if (environment.IsProduction())
-        {
-            RuntimeConfiguration.ConfigureDQE<SD.LLBLGen.Pro.DQE.SqlServer.SQLServerDQEConfiguration>(c => c
-                .SetTraceLevel(TraceLevel.Off)
-                .AddDbProviderFactory(typeof(Microsoft.Data.SqlClient.SqlClientFactory)));
-        }
-        else
-        {
-            RuntimeConfiguration.ConfigureDQE<SD.LLBLGen.Pro.DQE.SqlServer.SQLServerDQEConfiguration>(static c => c
-                .SetTraceLevel(TraceLevel.Verbose)
-                .AddDbProviderFactory(typeof(Microsoft.Data.SqlClient.SqlClientFactory)));
-
-            RuntimeConfiguration.Tracing.SetTraceLevel("ORMPersistenceExecution", TraceLevel.Verbose);
-            RuntimeConfiguration.Tracing.SetTraceLevel("ORMPlainSQLQueryExecution", TraceLevel.Verbose);
-        }
     }
 
     /// <summary>
