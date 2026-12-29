@@ -31,7 +31,7 @@ public class NewsletterModel
         }
             
         // Newsletters are ordered newest first
-        LastSendDate = Newsletters.First().StartedOn;
+        LastSendDate = Newsletters[0].StartedOn;
         await LoadCalendarEntitiesSinceLastSend(cancellationToken);
         return this;
     }

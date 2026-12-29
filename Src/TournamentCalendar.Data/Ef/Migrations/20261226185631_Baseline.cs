@@ -12,10 +12,12 @@ namespace TournamentCalendar.Data.Ef.Migrations
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // This migration is a baseline for the existing database schema.
         }
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // This migration is a baseline for the existing database schema.
         }
     }
 }

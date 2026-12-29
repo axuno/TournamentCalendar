@@ -7,8 +7,8 @@ namespace TournamentCalendar.Controllers;
 [Route("nl")]
 public class Newsletter : ControllerBase
 {
-    private readonly IAppDb _appDb;
-    private readonly UserLocation _userLocation;
+    private readonly IAppDb _appDb; // NOSONAR - used when Show is re-enabled
+    private readonly UserLocation _userLocation; // NOSONAR - used when Show is re-enabled
 
     public Newsletter(IAppDb appDb, UserLocationService locationService)
     {
@@ -19,10 +19,6 @@ public class Newsletter : ControllerBase
     [HttpGet("show")]
     public async Task<IActionResult> Show(CancellationToken cancellationToken)
     {
-        // The newsletter is not completed yet
-        // var model = await new NewsletterModel(_appDb, _userLocation).InitializeAndLoad(cancellationToken);
-        // return View("Show", model);
-
         return await Task.FromResult(Content("show"));
     }
 

@@ -161,15 +161,7 @@ public class Calendar : ControllerBase
 
             if ((confirmationModel = await model.Save(cancellationToken)).SaveSuccessful)
             {
-                if (!confirmationModel.Entity!.ApprovedOn.HasValue ||
-                    DateTime.Now - confirmationModel.Entity.ApprovedOn.Value < new TimeSpan(0, 1, 0))
-                {
-                    confirmationModel = await
-                        new Mailer(_mailMergeService, _domainName).MailTournamentCalendarForm(confirmationModel,
-                            Url.Action(nameof(Approve), nameof(Controllers.Calendar), new { guid = model.Guid })!,
-                            Url.Action(nameof(Entry), nameof(Controllers.Calendar), new { guid = model.Guid })!,
-                            Url.Action(nameof(Id), new { id = model.Id })!);
-                }
+                confirmationModel = await SendConfirmationMailIfRequired(model, confirmationModel);
             }
 
             return View(ViewName.Calendar.Confirm, confirmationModel);
@@ -180,6 +172,21 @@ public class Calendar : ControllerBase
                 model.PostedByEmail, model.PostedByName, model.TournamentName);
             return View(ViewName.Calendar.Confirm, confirmationModel);
         }
+    }
+
+    private async Task<Models.Shared.ConfirmModel<Tournament>> SendConfirmationMailIfRequired(EditModel model, Models.Shared.ConfirmModel<Tournament> confirmationModel)
+    {
+        if (!confirmationModel.Entity!.ApprovedOn.HasValue ||
+            DateTime.Now - confirmationModel.Entity.ApprovedOn.Value < new TimeSpan(0, 1, 0))
+        {
+            confirmationModel = await
+                new Mailer(_mailMergeService, _domainName).MailTournamentCalendarForm(confirmationModel,
+                    Url.Action(nameof(Approve), nameof(Controllers.Calendar), new { guid = model.Guid })!,
+                    Url.Action(nameof(Entry), nameof(Controllers.Calendar), new { guid = model.Guid })!,
+                    Url.Action(nameof(Id), new { id = model.Id })!);
+        }
+
+        return confirmationModel;
     }
 
     [HttpGet("approve/{guid?}")]

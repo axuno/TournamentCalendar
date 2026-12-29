@@ -50,7 +50,7 @@ public class CalendarEntityDisplayModel : Tournament
         // A number of males, any number of females
         if ((NumPlayersMale > 0 && NumPlayersFemale == 0 && IsMinPlayersFemale) ||
             // A number of females, any number of males
-            (NumPlayersFemale > 0 && NumPlayersMale == 0 && IsMinPlayersMale))
+            (NumPlayersFemale > 0 && NumPlayersMale == 0))
             return "Beliebig";
         if (NumPlayersFemale > 0 && NumPlayersMale > 0)
             return "Mixed";
@@ -69,7 +69,7 @@ public class CalendarEntityDisplayModel : Tournament
         // A number of males, any number of females
         if ((NumPlayersMale > 0 && NumPlayersFemale == 0 && IsMinPlayersFemale) ||
             // A number of females, any number of males
-            (NumPlayersFemale > 0 && NumPlayersMale == 0 && IsMinPlayersMale))
+            (NumPlayersFemale > 0 && NumPlayersMale == 0))
             return "Beliebig";
         if (NumPlayersMale > 0 && NumPlayersFemale > 0 && NumPlayersMale + NumPlayersFemale == 6)
             return "6er-Mixed";
@@ -97,7 +97,7 @@ public class CalendarEntityDisplayModel : Tournament
         if (NumPlayersMale > 0 && NumPlayersFemale > 0 && IsMinPlayersFemale)
             return $"{tournamentType}{(tournamentType.Length > 0 ? " - " : "")}{NumPlayersMale + NumPlayersFemale} Spieler, mind. {NumPlayersFemale} Dame{(NumPlayersFemale > 1 ? "n" : "")}";
 
-        if (NumPlayersMale > 0 && NumPlayersFemale > 0 && IsMinPlayersMale)
+        if (NumPlayersMale > 0 && NumPlayersFemale > 0)
             return $"{tournamentType}{(tournamentType.Length > 0 ? " - " : "")}{NumPlayersMale + NumPlayersFemale} Spielerinnen, mind. {NumPlayersMale} Herr{(NumPlayersMale > 1 ? "en" : "")}";
 
         return $"{tournamentType}{(tournamentType.Length > 0 ? " - " : "")}{NumPlayersMale + NumPlayersFemale} Spieler{(NumPlayersFemale > 0 && NumPlayersMale == 0 ? "innen" : "")}";

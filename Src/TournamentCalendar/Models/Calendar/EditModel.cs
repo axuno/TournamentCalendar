@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Reflection;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -198,7 +199,7 @@ public class EditModel : Tournament, IValidatableObject
 
     private bool TryReadDate(string? value, string propertyName, out DateTime date)
     {
-        var isReadable = DateTime.TryParse(value, out date);
+        var isReadable = DateTime.TryParse(value, CultureInfo.CurrentCulture, out date);
         date = date.Date;
         RememberUnreadableText(value, propertyName, isReadable);
         return isReadable;
@@ -207,7 +208,7 @@ public class EditModel : Tournament, IValidatableObject
     private bool TryReadTime(string? value, string propertyName, out TimeSpan time)
     {
         // A number without colon would be read as days
-        var isReadable = TimeSpan.TryParse(value, out time) && time >= TimeSpan.Zero && time < TimeSpan.FromDays(1);
+        var isReadable = TimeSpan.TryParse(value, CultureInfo.InvariantCulture, out time) && time >= TimeSpan.Zero && time < TimeSpan.FromDays(1);
         RememberUnreadableText(value, propertyName, isReadable);
         return isReadable;
     }
@@ -645,7 +646,7 @@ public sealed class ValidateDateAttribute : ValidationAttribute
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
         // Unparseable input is reported by ValidateDateFormatAttribute
-        if (value is not string text || !DateTime.TryParse(text, out var date))
+        if (value is not string text || !DateTime.TryParse(text, CultureInfo.CurrentCulture, out var date))
             return null;
 
         // Computed on each call: attribute instances are cached for the life of the process
@@ -660,7 +661,7 @@ public sealed class ValidateDateFormatAttribute : ValidationAttribute
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
         // Missing values are reported by the RequiredAttribute
-        return string.IsNullOrWhiteSpace(value as string) || DateTime.TryParse(value as string, out _)
+        return string.IsNullOrWhiteSpace(value as string) || DateTime.TryParse(value as string, CultureInfo.CurrentCulture, out _)
             ? null
             : new ValidationResult($"'{validationContext.DisplayName}' hat ungültiges Format");
     }
@@ -699,7 +700,7 @@ public sealed class ValidateClosingDateAttribute : ValidationAttribute
             return new ValidationResult(string.Format("The types of {0} and {1} must be the same", validationContext.DisplayName, _otherDateFieldname));
 
         // get the other value. If it is unreadable, this is reported for the other field
-        if (!DateTime.TryParse(property.GetValue(validationContext.ObjectInstance, null) as string, out var otherDate))
+        if (!DateTime.TryParse(property.GetValue(validationContext.ObjectInstance, null) as string, CultureInfo.CurrentCulture, out var otherDate))
         {
             otherDate = DateTime.MaxValue;
         }
