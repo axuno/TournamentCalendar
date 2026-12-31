@@ -70,7 +70,6 @@
     <PackageReference Include="NLog.Web.AspNetCore" Version="6.3.0" />
     <PackageReference Include="NuGet.Packaging" Version="8.0.1" />
     <PackageReference Include="NuGet.Protocol" Version="8.0.1" />
-    <PackageReference Include="StackifyMiddleware" Version="3.3.3.4767" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.16" />
     <PackageReference Include="Microsoft.VisualStudio.Web.CodeGeneration.Design" Version="10.0.2">
       <PrivateAssets>all</PrivateAssets>
