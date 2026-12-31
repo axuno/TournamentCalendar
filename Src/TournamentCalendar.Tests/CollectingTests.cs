@@ -61,22 +61,22 @@ public class CollectingTests
     }
 
     [TestCaseSource(nameof(GetAllCollectorClassInstances))]
-    public void Provider_EmptyPageShouldThrow(CollectorBase collector)
+    public async Task Provider_EmptyPageShouldThrow(CollectorBase collector)
     {
         collector.StartPath = $"{collector.GetType().Name}_Page1.html";
         collector.GetDocumentAsync = path => Task.FromResult(default(string?));
 
-        var exception = Assert.ThrowsAsync<InvalidOperationException>(async () => await collector.GetAllTourneyInfos());
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await collector.GetAllTourneyInfos());
         Assert.That(exception != null && exception.Message.Contains("Page"));
     }
 
     [TestCaseSource(nameof(GetAllCollectorClassInstances))]
-    public void Provider_MissingTournamentSectionShouldThrow(CollectorBase collector)
+    public async Task Provider_MissingTournamentSectionShouldThrow(CollectorBase collector)
     {
         collector.StartPath = $"{collector.GetType().Name}_Page1.html";
         collector.GetDocumentAsync = path => Task.FromResult("<html></html>")!;
 
-        var exception = Assert.ThrowsAsync<InvalidOperationException>(async () => await collector.GetAllTourneyInfos());
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(async () => await collector.GetAllTourneyInfos());
         Assert.That(exception != null && exception.Message.Contains("Tournament section not found"));
     }
 

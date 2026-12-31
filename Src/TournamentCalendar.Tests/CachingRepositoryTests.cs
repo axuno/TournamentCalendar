@@ -103,7 +103,7 @@ public class CachingRepositoryTests
         await decorator.GetActiveTournaments(CancellationToken.None);
         Assert.That(inner.ActiveTournamentReads, Is.EqualTo(1));
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => decorator.Save(NewActiveTournament(), CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => decorator.Save(NewActiveTournament(), CancellationToken.None));
 
         await decorator.GetActiveTournaments(CancellationToken.None);
         Assert.That(inner.ActiveTournamentReads, Is.EqualTo(2), "A failed save should still purge the cache");
