@@ -215,15 +215,6 @@ public static class WebAppStartup
         CultureInfo.DefaultThreadCurrentUICulture =
             CultureInfo.CurrentUICulture = cultureInfo;
 
-        #region * Supply 'Stackify Prefix' profiler with StackifyMiddleware *
-
-        if (env.IsDevelopment())
-        {
-            app.UseMiddleware<StackifyMiddleware.RequestTracerMiddleware>();
-        }
-
-        #endregion
-
         #region * Rewrite all domain names to https://volleyball-turnier.de; redirect favicon.ico *
 
         if (env.IsProduction())
